@@ -264,15 +264,30 @@ export const planningSchema = z.discriminatedUnion('action', [
     expectedRevision: z.number().int().min(0),
   }),
 ]);
+export const offlineMessage =
+  'You appear to be offline, so nothing was saved. Your changes are still here. Reconnect and try again.';
+export const unreachableMessage =
+  'Could not reach Yingira, so nothing was saved. Check your connection and try again.';
 export async function planningCall<T>(
   body: Record<string, unknown>,
 ): Promise<T> {
-  const r = await fetch('/api/planning', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const d = await r.json();
+  let r: Response;
+  try {
+    r = await fetch('/api/planning', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    // fetch only rejects when the request never got a response (offline,
+    // DNS, connection reset). Surface that plainly instead of "Failed to fetch".
+    throw Error(
+      typeof navigator !== 'undefined' && navigator.onLine === false
+        ? offlineMessage
+        : unreachableMessage,
+    );
+  }
+  const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Error(d.message || 'Unable to save. Try again.');
   return d as T;
 }

@@ -32,7 +32,14 @@ test('Admin configures household RSVP and seating; supervisor records exit and r
   await page.getByLabel('Accept household responses').check();
   await page.getByRole('button', { name: 'Save response settings' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved.');
+  // Earlier specs may publish a design with an envelope cover; the RSVP form
+  // sits inside it, so open the cover when one is shown.
+  const openCover = async () => {
+    const cover = page.locator('summary.inv-cover');
+    if (await cover.count()) await cover.click();
+  };
   await page.goto(invitationLink!);
+  await openCover();
   await page.getByLabel('Name 1', { exact: true }).fill('Browser RSVP Guest');
   await page.getByLabel('Meal preference 1').fill('Vegetarian');
   await page.getByRole('button', { name: 'Add household member' }).click();
@@ -41,8 +48,11 @@ test('Admin configures household RSVP and seating; supervisor records exit and r
   await page
     .getByRole('button', { name: 'Save response', exact: true })
     .click();
-  await expect(page.getByRole('status')).toContainText('response is saved');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'response is saved' }),
+  ).toBeVisible();
   await page.reload();
+  await openCover();
   await expect(page.getByLabel('Name 1', { exact: true })).toHaveValue(
     'Browser RSVP Guest',
   );

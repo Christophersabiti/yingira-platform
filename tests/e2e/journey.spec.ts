@@ -52,7 +52,10 @@ test('organizer creates event and invitation through the UI', async ({
   const link = await page
     .getByRole('link', { name: 'View', exact: true })
     .getAttribute('href');
-  expect(link).toMatch(/\/i\/[A-Za-z0-9_-]{43}$/);
+  // Guests get the short, readable share URL (/<name>-<16-char code>).
+  expect(link).toMatch(
+    /^http:\/\/localhost:3000\/[a-z0-9][a-z0-9-]{0,23}-[A-Za-z0-9_-]{16}$/,
+  );
   await page
     .getByRole('button', { name: 'Open check-in', exact: true })
     .click();
@@ -61,6 +64,8 @@ test('organizer creates event and invitation through the UI', async ({
   ).toBeVisible();
   await page.screenshot({ path: '.local/event-desktop.png', fullPage: true });
   await page.goto(link!);
+  const cover = page.locator('summary.inv-cover');
+  if (await cover.count()) await cover.click();
   await expect(page.getByText('Dear Amina Demo,')).toBeVisible();
   await expect(
     page.getByAltText('Entrance QR invitation for Amina Demo'),

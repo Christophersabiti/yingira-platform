@@ -59,9 +59,6 @@ test('Admin imports XLSX guests, reviews duplicates, publishes a photo design an
   await expect(
     page.getByRole('heading', { name: 'Make it yours.' }),
   ).toBeVisible();
-  await page
-    .getByRole('button', { name: 'Printable card', exact: true })
-    .click();
   await page.getByLabel('Bride / second host').fill('Amina');
   await page.getByLabel('Groom / first host').fill('Daniel');
   const image = await sharp({
@@ -74,12 +71,19 @@ test('Admin imports XLSX guests, reviews duplicates, publishes a photo design an
     mimeType: 'image/png',
     buffer: image,
   });
+  // The hosts' photo appears on the shared online invitation (inside its
+  // envelope); the printable card has been photo-free since its redesign.
+  const cover = page.locator('.experience-preview-frame summary.inv-cover');
+  if (await cover.count()) await cover.click();
   await expect(
     page.getByRole('img', {
       name: 'Photograph chosen by the hosts',
       exact: true,
     }),
   ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Printable card', exact: true })
+    .click();
   await expect(page.getByRole('status')).toContainText('Draft saved', {
     timeout: 20000,
   });
@@ -95,11 +99,13 @@ test('Admin imports XLSX guests, reviews duplicates, publishes a photo design an
   const downloaded = await download;
   await downloaded.saveAs('.local/invitation-export-fixed.png');
   const path = await downloaded.path();
+  // Printable cards export at print size: 14 cm wide, 500 CSS px × 3.31.
+  const printWidth = Math.round(500 * 3.31);
   const pixels = await sharp(path!)
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
-  expect(pixels.info.width).toBe(1000);
+  expect(pixels.info.width).toBe(printWidth);
   const middle = Math.floor(pixels.info.height / 2);
   const left = middle * pixels.info.width * 4;
   const right = (middle * pixels.info.width + pixels.info.width - 1) * 4;
@@ -115,17 +121,27 @@ test('Admin imports XLSX guests, reviews duplicates, publishes a photo design an
   expect(decoded?.data).toMatch(
     /^http:\/\/localhost:3000\/i\/[A-Za-z0-9_-]{43}$/,
   );
-  expect(
-    Math.abs(
-      (decoded!.location.topLeftCorner.x + decoded!.location.topRightCorner.x) /
-        2 -
-        500,
-    ),
-  ).toBeLessThan(5);
+  // The QR sits in the entrance-pass block (not centred since the printable
+  // redesign); guard against clipped exports by keeping it fully on the card.
+  const { topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner } =
+    decoded!.location;
+  for (const p of [
+    topLeftCorner,
+    topRightCorner,
+    bottomLeftCorner,
+    bottomRightCorner,
+  ]) {
+    expect(p.x).toBeGreaterThan(0);
+    expect(p.x).toBeLessThan(pixels.info.width);
+    expect(p.y).toBeGreaterThan(0);
+    expect(p.y).toBeLessThan(pixels.info.height);
+  }
   expect(downloaded.suggestedFilename()).toMatch(/Import-Family.*\.png/);
   await expect(page.getByRole('status')).toContainText('Downloaded.');
   const pdf = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download 5×7 PDF' }).click();
+  await page
+    .getByRole('button', { name: 'Download 14 × 18.21 cm PDF' })
+    .click();
   expect((await pdf).suggestedFilename()).toMatch(/\.pdf$/);
   await page.getByLabel('Find guests for download').fill('Import Family');
   await page
@@ -154,7 +170,7 @@ test('Admin imports XLSX guests, reviews duplicates, publishes a photo design an
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
-    expect(raw.info.width).toBe(1000);
+    expect(raw.info.width).toBe(printWidth);
     const code = jsQR(
       new Uint8ClampedArray(raw.data),
       raw.info.width,
@@ -192,7 +208,7 @@ test('Admin imports XLSX guests, reviews duplicates, publishes a photo design an
   await page.getByRole('button', { name: 'Download PNG', exact: true }).click();
   const mobileImage = await mobileDownload;
   const mobileMeta = await sharp((await mobileImage.path())!).metadata();
-  expect(mobileMeta.width).toBe(1000);
+  expect(mobileMeta.width).toBe(printWidth);
   expect(mobileMeta.height).toBe(pixels.info.height);
   await page.screenshot({ path: '.local/studio-desktop.png', fullPage: true });
   await page.goto(`/i/${f.token}`);

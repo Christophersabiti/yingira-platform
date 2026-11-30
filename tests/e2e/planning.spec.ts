@@ -48,7 +48,7 @@ test('Admin imports XLSX guests, reviews duplicates, publishes a photo design an
   ).toBeVisible();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page
-    .getByRole('region', { name: 'Edit guest' })
+    .getByRole('dialog', { name: 'Edit guest' })
     .getByLabel('Table / directions')
     .fill('Table 9');
   await page.getByRole('button', { name: 'Save guest', exact: true }).click();

@@ -1,6 +1,15 @@
 'use client';
-import { useMemo, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
+import { Download, Pencil, Search, Ticket, X } from 'lucide-react';
 import {
   csvText,
   downloadText,
@@ -17,15 +26,6 @@ import {
   reviewRows,
   type GuestField,
 } from '@/lib/guest-import';
-const empty: GuestInput = {
-  name: '',
-  phone: '',
-  email: '',
-  capacity: 1,
-  tableLabel: '',
-  category: '',
-  note: '',
-};
 export function GuestManager({
   eventId,
   title,
@@ -39,7 +39,6 @@ export function GuestManager({
     [search, setSearch] = useState(''),
     [category, setCategory] = useState(''),
     [editing, setEditing] = useState<PlanningGuest | null>(null),
-    [form, setForm] = useState(empty),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
   const [sheets, setSheets] = useState<{ name: string; rows: string[][] }[]>(
@@ -60,12 +59,64 @@ export function GuestManager({
     () => reviewRows(rows.slice(1), mapping, country, data.guests),
     [rows, mapping, country, data.guests],
   );
-  const visible = data.guests.filter(
-    (g) =>
-      (!category || g.category === category) &&
-      [g.name, g.phone, g.email, g.tableLabel].some((v) =>
-        v.toLowerCase().includes(search.toLowerCase()),
+  // Typing stays instant; the (potentially long) table filters in the background.
+  const deferredSearch = useDeferredValue(search);
+  const visible = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase();
+    return data.guests.filter(
+      (g) =>
+        (!category || g.category === category) &&
+        (!q ||
+          [g.name, g.phone, g.email, g.tableLabel].some((v) =>
+            v.toLowerCase().includes(q),
+          )),
+    );
+  }, [data.guests, category, deferredSearch]);
+  const categories = useMemo(
+    () =>
+      Array.from(
+        new Set(data.guests.map((g) => g.category).filter(Boolean)),
+      ).sort((a, b) => a.localeCompare(b)),
+    [data.guests],
+  );
+  const totals = useMemo(
+    () =>
+      visible.reduce(
+        (t, g) => ({
+          people: t.people + g.capacity,
+          admitted: t.admitted + g.initialCount,
+          unassigned: t.unassigned + (g.tableLabel ? 0 : 1),
+        }),
+        { people: 0, admitted: 0, unassigned: 0 },
       ),
+    [visible],
+  );
+  // Stable identity so memoized rows skip re-rendering when the editor opens.
+  const openEditor = useCallback((g: PlanningGuest) => setEditing(g), []);
+  const closeEditor = useCallback(() => setEditing(null), []);
+  const saveGuest = useCallback(
+    async (original: PlanningGuest, guest: GuestInput) => {
+      await planningCall({
+        action: 'save_guest',
+        eventId,
+        guestId: original.id,
+        expectedVersion: original.version,
+        guest,
+      });
+      // The server bumps version by exactly one on success, so update the row
+      // in place instead of re-downloading the whole guest list.
+      setData((d) => ({
+        ...d,
+        guests: d.guests.map((g) =>
+          g.id === original.id
+            ? { ...g, ...guest, version: original.version + 1 }
+            : g,
+        ),
+      }));
+      setEditing(null);
+      setMessage('Guest updated. Existing QR and admissions are preserved.');
+    },
+    [eventId],
   );
   async function refresh() {
     const d = await planningCall<PlanningData>({ action: 'state', eventId });
@@ -143,6 +194,7 @@ export function GuestManager({
           <p>One row is one invitation, which may welcome several people.</p>
         </div>
         <button className="button secondary" onClick={exportGuests}>
+          <Download size={16} aria-hidden="true" />
           Export filtered guests
         </button>
       </div>
@@ -434,139 +486,327 @@ export function GuestManager({
           ))}
         </details>
       )}
-      <section className="panel">
-        <div className="form-grid">
-          <label>
-            Search guests
+      <section className="panel guest-list" aria-labelledby="guest-list-title">
+        <div className="guest-list-head">
+          <h2 id="guest-list-title">Guest list</h2>
+          <dl className="guest-stats">
+            <div>
+              <dt>Invitations</dt>
+              <dd>{visible.length.toLocaleString()}</dd>
+            </div>
+            <div>
+              <dt>People allowed</dt>
+              <dd>{totals.people.toLocaleString()}</dd>
+            </div>
+            <div>
+              <dt>Admitted</dt>
+              <dd>{totals.admitted.toLocaleString()}</dd>
+            </div>
+            <div>
+              <dt>No table</dt>
+              <dd>{totals.unassigned.toLocaleString()}</dd>
+            </div>
+          </dl>
+        </div>
+        <div className="guest-toolbar">
+          <label className="guest-search">
+            <span className="sr-only">Search guests</span>
+            <Search size={16} aria-hidden="true" />
             <input
+              type="search"
+              aria-label="Search guests"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Name, phone, email or table"
+              placeholder="Search name, phone, email or table"
             />
           </label>
-          <label>
-            Category
+          <label className="guest-filter">
+            <span className="sr-only">Category</span>
             <select
+              aria-label="Category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             >
               <option value="">All categories</option>
-              {Array.from(
-                new Set(data.guests.map((g) => g.category).filter(Boolean)),
-              ).map((c) => (
+              {categories.map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
           </label>
         </div>
-        <p>
-          {visible.length} invitations ·{' '}
-          {visible.reduce((n, g) => n + g.capacity, 0)} people allowed
-        </p>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Guest</th>
-                <th>Contact</th>
-                <th>People</th>
-                <th>Table</th>
-                <th>Category</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((g) => (
-                <tr key={g.id}>
-                  <td>{g.name}</td>
-                  <td>{g.phone || g.email || 'Not collected'}</td>
-                  <td>
-                    {g.initialCount}/{g.capacity} admitted
-                  </td>
-                  <td>{g.tableLabel || 'Unassigned'}</td>
-                  <td>{g.category || '—'}</td>
-                  <td>
-                    <button
-                      className="text-button"
-                      onClick={() => {
-                        setEditing(g);
-                        setForm({ ...g });
-                      }}
-                    >
-                      Edit
-                    </button>{' '}
-                    <Link href={`/events/${eventId}/studio?guest=${g.id}`}>
-                      Card & downloads
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <GuestTable
+          guests={visible}
+          eventId={eventId}
+          stale={search !== deferredSearch}
+          onEdit={openEditor}
+        />
       </section>
-      {editing && (
-        <section className="panel" aria-label="Edit guest">
-          <h2>Edit {editing.name}</h2>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void work(async () => {
-                const guest = guestSchema.parse(form);
-                await planningCall({
-                  action: 'save_guest',
-                  eventId,
-                  guestId: editing.id,
-                  expectedVersion: editing.version,
-                  guest,
-                });
-                await refresh();
-                setEditing(null);
-                setMessage(
-                  'Guest updated. Existing QR and admissions are preserved.',
-                );
-              });
-            }}
-          >
-            <div className="form-grid">
-              {fields.map((f) => (
-                <label key={f}>
-                  {fieldLabels[f]}
-                  <input
-                    type={f === 'capacity' ? 'number' : 'text'}
-                    min={
-                      f === 'capacity' ? editing.initialCount || 1 : undefined
-                    }
-                    max={f === 'capacity' ? 100 : undefined}
-                    value={form[f]}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        [f]:
-                          f === 'capacity'
-                            ? Number(e.target.value)
-                            : e.target.value,
-                      })
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-            <div className="support-actions">
-              <button className="button" disabled={busy}>
-                Save guest
-              </button>
-              <button
-                className="button secondary"
-                type="button"
-                onClick={() => setEditing(null)}
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
+      <GuestEditor guest={editing} onClose={closeEditor} onSave={saveGuest} />
     </>
+  );
+}
+
+const GuestTable = memo(function GuestTable({
+  guests,
+  eventId,
+  stale,
+  onEdit,
+}: {
+  guests: PlanningGuest[];
+  eventId: string;
+  stale: boolean;
+  onEdit: (g: PlanningGuest) => void;
+}) {
+  if (!guests.length)
+    return (
+      <p className="guest-empty">
+        No guests match. Try another search or category.
+      </p>
+    );
+  return (
+    <div
+      className="table-scroll guest-table-wrap"
+      data-stale={stale || undefined}
+    >
+      <table className="guest-table">
+        <thead>
+          <tr>
+            <th scope="col">Guest</th>
+            <th scope="col">Contact</th>
+            <th scope="col">Admitted</th>
+            <th scope="col">Table</th>
+            <th scope="col">Category</th>
+            <th scope="col">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {guests.map((g) => (
+            <GuestRow key={g.id} guest={g} eventId={eventId} onEdit={onEdit} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+});
+
+const GuestRow = memo(function GuestRow({
+  guest: g,
+  eventId,
+  onEdit,
+}: {
+  guest: PlanningGuest;
+  eventId: string;
+  onEdit: (g: PlanningGuest) => void;
+}) {
+  const full = g.initialCount >= g.capacity;
+  return (
+    <tr>
+      <td className="guest-name">{g.name}</td>
+      <td className={g.phone || g.email ? 'guest-contact' : 'guest-muted'}>
+        {g.phone || g.email || 'Not collected'}
+      </td>
+      <td>
+        <span className={`guest-pill${full ? ' done' : ''}`}>
+          {g.initialCount}/{g.capacity}
+        </span>
+      </td>
+      <td className={g.tableLabel ? undefined : 'guest-muted'}>
+        {g.tableLabel || 'Unassigned'}
+      </td>
+      <td>
+        {g.category ? (
+          <span className="guest-tag">{g.category}</span>
+        ) : (
+          <span className="guest-muted">—</span>
+        )}
+      </td>
+      <td className="guest-actions">
+        <button
+          type="button"
+          className="guest-action"
+          onClick={() => onEdit(g)}
+        >
+          <Pencil size={14} aria-hidden="true" />
+          Edit
+        </button>
+        <Link
+          className="guest-action"
+          href={`/events/${eventId}/studio?guest=${g.id}`}
+          // Hundreds of rows: don't prefetch a studio page per visible row.
+          prefetch={false}
+        >
+          <Ticket size={14} aria-hidden="true" />
+          Card & downloads
+        </Link>
+      </td>
+    </tr>
+  );
+});
+
+function GuestEditor({
+  guest,
+  onClose,
+  onSave,
+}: {
+  guest: PlanningGuest | null;
+  onClose: () => void;
+  onSave: (original: PlanningGuest, guest: GuestInput) => Promise<void>;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (guest && !d.open) d.showModal();
+    else if (!guest && d.open) d.close();
+  }, [guest]);
+  return (
+    <dialog
+      ref={ref}
+      className="guest-drawer"
+      aria-label="Edit guest"
+      onClose={onClose}
+      onClick={(e) => {
+        // A click on the dialog element itself is a click on the backdrop.
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {guest && (
+        <GuestEditorForm
+          key={`${guest.id}:${guest.version}`}
+          guest={guest}
+          onClose={onClose}
+          onSave={onSave}
+        />
+      )}
+    </dialog>
+  );
+}
+
+function GuestEditorForm({
+  guest,
+  onClose,
+  onSave,
+}: {
+  guest: PlanningGuest;
+  onClose: () => void;
+  onSave: (original: PlanningGuest, guest: GuestInput) => Promise<void>;
+}) {
+  const [form, setForm] = useState<GuestInput>(() => ({
+    name: guest.name,
+    phone: guest.phone,
+    email: guest.email,
+    capacity: guest.capacity,
+    tableLabel: guest.tableLabel,
+    category: guest.category,
+    note: guest.note,
+  }));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <form
+      aria-label="Edit guest"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const parsed = guestSchema.safeParse(form);
+        if (!parsed.success) {
+          setError(
+            parsed.error.issues[0]?.message || 'Check the highlighted values.',
+          );
+          return;
+        }
+        setSaving(true);
+        setError('');
+        onSave(guest, parsed.data)
+          .catch((err) =>
+            setError(err instanceof Error ? err.message : 'Please try again.'),
+          )
+          .finally(() => setSaving(false));
+      }}
+    >
+      <header className="guest-drawer-head">
+        <div>
+          <span className="eyebrow">Edit guest</span>
+          <h2 id="guest-drawer-title">{guest.name}</h2>
+          <small>
+            {guest.initialCount} of {guest.capacity} admitted · QR code stays
+            the same
+          </small>
+        </div>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Close"
+          onClick={onClose}
+          disabled={saving}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </header>
+      <div className="guest-drawer-body">
+        {fields.map((f) =>
+          f === 'note' ? (
+            <label key={f}>
+              {fieldLabels[f]}
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
+              />
+            </label>
+          ) : (
+            <label key={f}>
+              {fieldLabels[f]}
+              <input
+                type={
+                  f === 'capacity'
+                    ? 'number'
+                    : f === 'email'
+                      ? 'email'
+                      : f === 'phone'
+                        ? 'tel'
+                        : 'text'
+                }
+                inputMode={f === 'capacity' ? 'numeric' : undefined}
+                min={f === 'capacity' ? guest.initialCount || 1 : undefined}
+                max={f === 'capacity' ? 100 : undefined}
+                placeholder={f === 'phone' ? '+256…' : undefined}
+                required={f === 'name' || f === 'capacity'}
+                value={form[f]}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    [f]:
+                      f === 'capacity'
+                        ? Number(e.target.value)
+                        : e.target.value,
+                  })
+                }
+              />
+            </label>
+          ),
+        )}
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <footer className="guest-drawer-foot">
+        <button
+          className="button secondary"
+          type="button"
+          onClick={onClose}
+          disabled={saving}
+        >
+          Cancel
+        </button>
+        <button className="button" disabled={saving}>
+          {saving ? 'Saving…' : 'Save guest'}
+        </button>
+      </footer>
+    </form>
   );
 }

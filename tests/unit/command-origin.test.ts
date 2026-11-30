@@ -33,12 +33,10 @@ beforeEach(() => {
   getUser
     .mockReset()
     .mockResolvedValue({ data: { user: { id: 'staff' } }, error: null });
-  rpc
-    .mockReset()
-    .mockResolvedValue({
-      data: { ok: true, data: { role: 'usher' } },
-      error: null,
-    });
+  rpc.mockReset().mockResolvedValue({
+    data: { ok: true, data: { role: 'usher' } },
+    error: null,
+  });
 });
 afterEach(() => vi.unstubAllEnvs());
 

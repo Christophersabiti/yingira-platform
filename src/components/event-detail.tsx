@@ -193,8 +193,7 @@ export function EventView({
                         <input
                           name="phone"
                           type="tel"
-                          required
-                          placeholder="+256700000001"
+                          placeholder="+256700000001 (optional)"
                         />
                       </label>
                       <label>

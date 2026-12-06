@@ -48,8 +48,8 @@ export const commandSchema = z.discriminatedUnion('action', [
     phone: z
       .string()
       .regex(
-        /^\+[1-9]\d{7,14}$/,
-        'Use an international phone number, e.g. +256700000001',
+        /^(\+[1-9]\d{7,14})?$/,
+        'Use an international phone number, e.g. +256700000001, or leave blank',
       ),
     capacity: z.number().int().min(1).max(100),
     tableLabel: z.string().trim().max(60),

@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import Link from 'next/link';
-import { Download, Pencil, Search, Ticket, X } from 'lucide-react';
+import { Download, Pencil, Plus, Search, Ticket, X } from 'lucide-react';
 import {
   csvText,
   downloadText,
@@ -38,7 +38,7 @@ export function GuestManager({
   const [data, setData] = useState(initial),
     [search, setSearch] = useState(''),
     [category, setCategory] = useState(''),
-    [editing, setEditing] = useState<PlanningGuest | null>(null),
+    [editing, setEditing] = useState<PlanningGuest | 'new' | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
   const [sheets, setSheets] = useState<{ name: string; rows: string[][] }[]>(
@@ -115,6 +115,74 @@ export function GuestManager({
       }));
       setEditing(null);
       setMessage('Guest updated. Existing QR and admissions are preserved.');
+    },
+    [eventId],
+  );
+  const openCreator = useCallback(() => setEditing('new'), []);
+  const createGuest = useCallback(
+    async (guest: GuestInput) => {
+      const created = await guestCommand<{ data: { id: string } }>({
+        action: 'create_guest',
+        eventId,
+        name: guest.name,
+        phone: guest.phone,
+        capacity: guest.capacity,
+        tableLabel: guest.tableLabel,
+      });
+      let latest = await planningCall<PlanningData>({
+        action: 'state',
+        eventId,
+      });
+      const fresh = latest.guests.find((g) => g.id === created.data.id);
+      // Email, category and note are saved in a second step.
+      if (fresh && (guest.email || guest.category || guest.note)) {
+        try {
+          await planningCall({
+            action: 'save_guest',
+            eventId,
+            guestId: fresh.id,
+            expectedVersion: fresh.version,
+            guest,
+          });
+          latest = await planningCall<PlanningData>({
+            action: 'state',
+            eventId,
+          });
+        } catch {
+          setData(latest);
+          setEditing(null);
+          setMessage(
+            `${guest.name} was added, but email, category or note did not save. Use Edit to add them.`,
+          );
+          return;
+        }
+      }
+      setData(latest);
+      setEditing(null);
+      setMessage(
+        `${guest.name} added with a new secure invitation. Nothing was sent.`,
+      );
+    },
+    [eventId],
+  );
+  const changeAccess = useCallback(
+    async (original: PlanningGuest, action: 'revoke' | 'reissue') => {
+      await guestCommand({
+        action,
+        eventId,
+        invitationId: original.id,
+      });
+      const latest = await planningCall<PlanningData>({
+        action: 'state',
+        eventId,
+      });
+      setData(latest);
+      setEditing(null);
+      setMessage(
+        action === 'revoke'
+          ? `${original.name}’s invitation is revoked. Their QR code and links no longer work.`
+          : `${original.name} has a new invitation. The previous QR code and links no longer work.`,
+      );
     },
     [eventId],
   );
@@ -488,7 +556,17 @@ export function GuestManager({
       )}
       <section className="panel guest-list" aria-labelledby="guest-list-title">
         <div className="guest-list-head">
-          <h2 id="guest-list-title">Guest list</h2>
+          <div className="guest-list-title">
+            <h2 id="guest-list-title">Guest list</h2>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={openCreator}
+            >
+              <Plus size={16} aria-hidden="true" />
+              Add guest
+            </button>
+          </div>
           <dl className="guest-stats">
             <div>
               <dt>Invitations</dt>
@@ -541,7 +619,13 @@ export function GuestManager({
           onEdit={openEditor}
         />
       </section>
-      <GuestEditor guest={editing} onClose={closeEditor} onSave={saveGuest} />
+      <GuestEditor
+        guest={editing}
+        onClose={closeEditor}
+        onSave={saveGuest}
+        onCreate={createGuest}
+        onAccess={changeAccess}
+      />
     </>
   );
 }
@@ -603,7 +687,10 @@ const GuestRow = memo(function GuestRow({
   const full = g.initialCount >= g.capacity;
   return (
     <tr>
-      <td className="guest-name">{g.name}</td>
+      <td className="guest-name">
+        {g.name}
+        {g.revoked && <span className="guest-tag revoked">Revoked</span>}
+      </td>
       <td className={g.phone || g.email ? 'guest-contact' : 'guest-muted'}>
         {g.phone || g.email || 'Not collected'}
       </td>
@@ -645,14 +732,47 @@ const GuestRow = memo(function GuestRow({
   );
 });
 
+type AccessAction = 'revoke' | 'reissue';
+async function guestCommand<T = unknown>(
+  body: Record<string, unknown>,
+): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch('/api/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw Error('Unable to reach Yingira. Check your connection and retry.');
+  }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false)
+    throw Error(d.message || 'The action could not be completed.');
+  return d as T;
+}
+const emptyGuest: GuestInput = {
+  name: '',
+  phone: '',
+  email: '',
+  capacity: 1,
+  tableLabel: '',
+  category: '',
+  note: '',
+};
+
 function GuestEditor({
   guest,
   onClose,
   onSave,
+  onCreate,
+  onAccess,
 }: {
-  guest: PlanningGuest | null;
+  guest: PlanningGuest | 'new' | null;
   onClose: () => void;
   onSave: (original: PlanningGuest, guest: GuestInput) => Promise<void>;
+  onCreate: (guest: GuestInput) => Promise<void>;
+  onAccess: (original: PlanningGuest, action: AccessAction) => Promise<void>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -665,7 +785,7 @@ function GuestEditor({
     <dialog
       ref={ref}
       className="guest-drawer"
-      aria-label="Edit guest"
+      aria-label={guest === 'new' ? 'Add guest' : 'Edit guest'}
       onClose={onClose}
       onClick={(e) => {
         // A click on the dialog element itself is a click on the backdrop.
@@ -674,10 +794,12 @@ function GuestEditor({
     >
       {guest && (
         <GuestEditorForm
-          key={`${guest.id}:${guest.version}`}
-          guest={guest}
+          key={guest === 'new' ? 'new' : `${guest.id}:${guest.version}`}
+          guest={guest === 'new' ? null : guest}
           onClose={onClose}
           onSave={onSave}
+          onCreate={onCreate}
+          onAccess={onAccess}
         />
       )}
     </dialog>
@@ -688,25 +810,42 @@ function GuestEditorForm({
   guest,
   onClose,
   onSave,
+  onCreate,
+  onAccess,
 }: {
-  guest: PlanningGuest;
+  guest: PlanningGuest | null;
   onClose: () => void;
   onSave: (original: PlanningGuest, guest: GuestInput) => Promise<void>;
+  onCreate: (guest: GuestInput) => Promise<void>;
+  onAccess: (original: PlanningGuest, action: AccessAction) => Promise<void>;
 }) {
-  const [form, setForm] = useState<GuestInput>(() => ({
-    name: guest.name,
-    phone: guest.phone,
-    email: guest.email,
-    capacity: guest.capacity,
-    tableLabel: guest.tableLabel,
-    category: guest.category,
-    note: guest.note,
-  }));
+  const [form, setForm] = useState<GuestInput>(() =>
+    guest
+      ? {
+          name: guest.name,
+          phone: guest.phone,
+          email: guest.email,
+          capacity: guest.capacity,
+          tableLabel: guest.tableLabel,
+          category: guest.category,
+          note: guest.note,
+        }
+      : emptyGuest,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  function act(fn: () => Promise<void>) {
+    setSaving(true);
+    setError('');
+    fn()
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : 'Please try again.'),
+      )
+      .finally(() => setSaving(false));
+  }
   return (
     <form
-      aria-label="Edit guest"
+      aria-label={guest ? 'Edit guest' : 'Add guest'}
       onSubmit={(e) => {
         e.preventDefault();
         const parsed = guestSchema.safeParse(form);
@@ -716,22 +855,21 @@ function GuestEditorForm({
           );
           return;
         }
-        setSaving(true);
-        setError('');
-        onSave(guest, parsed.data)
-          .catch((err) =>
-            setError(err instanceof Error ? err.message : 'Please try again.'),
-          )
-          .finally(() => setSaving(false));
+        act(() => (guest ? onSave(guest, parsed.data) : onCreate(parsed.data)));
       }}
     >
       <header className="guest-drawer-head">
         <div>
-          <span className="eyebrow">Edit guest</span>
-          <h2 id="guest-drawer-title">{guest.name}</h2>
+          <span className="eyebrow">{guest ? 'Edit guest' : 'Add guest'}</span>
+          <h2 id="guest-drawer-title">
+            {guest ? guest.name : 'New invitation'}
+          </h2>
           <small>
-            {guest.initialCount} of {guest.capacity} admitted · QR code stays
-            the same
+            {guest
+              ? guest.revoked
+                ? 'Invitation revoked · QR code and links do not work'
+                : `${guest.initialCount} of ${guest.capacity} admitted · QR code stays the same`
+              : 'Creates a secure QR invitation. Nothing is sent to the guest.'}
           </small>
         </div>
         <button
@@ -770,7 +908,7 @@ function GuestEditorForm({
                         : 'text'
                 }
                 inputMode={f === 'capacity' ? 'numeric' : undefined}
-                min={f === 'capacity' ? guest.initialCount || 1 : undefined}
+                min={f === 'capacity' ? guest?.initialCount || 1 : undefined}
                 max={f === 'capacity' ? 100 : undefined}
                 placeholder={f === 'phone' ? '+256…' : undefined}
                 required={f === 'name' || f === 'capacity'}
@@ -793,6 +931,50 @@ function GuestEditorForm({
             {error}
           </p>
         )}
+        {guest && (
+          <div className="guest-drawer-access">
+            <strong>Invitation access</strong>
+            {guest.revoked ? (
+              <>
+                <p>
+                  Reissue creates a new QR code and link for this guest.
+                  Admissions already recorded are kept.
+                </p>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={saving}
+                  onClick={() =>
+                    window.confirm(
+                      `Reissue ${guest.name}’s invitation with a new QR code?`,
+                    ) && act(() => onAccess(guest, 'reissue'))
+                  }
+                >
+                  Reissue invitation
+                </button>
+              </>
+            ) : (
+              <>
+                <p>
+                  Revoke stops this guest’s QR code and links from working. You
+                  can reissue a new one later.
+                </p>
+                <button
+                  type="button"
+                  className="button secondary danger"
+                  disabled={saving}
+                  onClick={() =>
+                    window.confirm(
+                      `Revoke ${guest.name}’s invitation? Their QR code, printed card and shared links will stop working.`,
+                    ) && act(() => onAccess(guest, 'revoke'))
+                  }
+                >
+                  Revoke invitation
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
       <footer className="guest-drawer-foot">
         <button
@@ -804,7 +986,7 @@ function GuestEditorForm({
           Cancel
         </button>
         <button className="button" disabled={saving}>
-          {saving ? 'Saving…' : 'Save guest'}
+          {saving ? 'Saving…' : guest ? 'Save guest' : 'Add guest'}
         </button>
       </footer>
     </form>

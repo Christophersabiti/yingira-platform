@@ -347,6 +347,31 @@ await call(owner.c, 'save_guest', {
 });
 assert.equal((await shareRpc(owner.c)).data[saved.id], slug);
 pass('Editing a guest name preserves previously shared URLs');
+const staleRpc = (client: SupabaseClient) =>
+  client.rpc('yingira_stale_share_links', { p_event_id: eventId });
+const stale = await staleRpc(owner.c);
+assert.ifError(stale.error);
+assert.deepEqual(stale.data, [saved.id]);
+assert.equal((await staleRpc(outsider.c)).error?.code, '42501');
+const regenerate = (client: SupabaseClient) =>
+  client.rpc('yingira_regenerate_share_links', {
+    p_event_id: eventId,
+    p_guest_ids: [saved.id],
+  });
+assert.equal((await regenerate(outsider.c)).error?.code, '42501');
+const regenerated = await regenerate(owner.c);
+assert.ifError(regenerated.error);
+const renamedSlug = regenerated.data[saved.id];
+assert.match(renamedSlug, /^renamed-household-[A-Za-z0-9_-]{16}$/);
+assert.equal((await shareRpc(owner.c)).data[saved.id], renamedSlug);
+assert.deepEqual((await staleRpc(owner.c)).data, []);
+const viaOld = await service.rpc('yingira_resolve_share_link', {
+  p_slug: slug,
+});
+assert.ifError(viaOld.error);
+assert.equal(viaOld.data.slug, renamedSlug);
+assert.equal(viaOld.data.ciphertext, tokens[0].tokenCiphertext);
+pass('Renamed guests can regenerate URLs; old URLs resolve to the new alias');
 const allSlugs = Object.values((await shareRpc(owner.c)).data);
 assert.equal(new Set(allSlugs).size, allSlugs.length);
 pass('Bulk imports generate distinct guest URL aliases');

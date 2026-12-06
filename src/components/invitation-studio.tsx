@@ -31,7 +31,8 @@ export function InvitationStudio({
   event,
   initial,
   links,
-  shareLinks,
+  shareLinks: initialShareLinks,
+  staleLinks: initialStaleLinks,
   selectedGuest,
 }: {
   eventId: string;
@@ -39,6 +40,7 @@ export function InvitationStudio({
   initial: PlanningData;
   links: Record<string, string>;
   shareLinks: Record<string, string>;
+  staleLinks: string[];
   selectedGuest?: string;
 }) {
   const [design, setDesign] = useState<Design>(
@@ -64,6 +66,8 @@ export function InvitationStudio({
   const [bulkKind, setBulkKind] = useState<ExportKind>('png');
   const cancelExport = useRef(false);
   const [exporting, setExporting] = useState(false);
+  const [shareLinks, setShareLinks] = useState(initialShareLinks);
+  const [staleIds, setStaleIds] = useState(initialStaleLinks);
   const bulkGuests = initial.guests.filter((g) =>
     g.name.toLowerCase().includes(bulkSearch.toLowerCase()),
   );
@@ -185,6 +189,63 @@ export function InvitationStudio({
         name: guest.name,
         url: data.links[guest.id],
       }));
+  }
+  async function refreshLinks<T>(body: Record<string, unknown>): Promise<T> {
+    const response = await fetch('/api/invitation-links/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eventId, ...body }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok)
+      throw Error(data.message || 'Unable to refresh guest URLs.');
+    return data as T;
+  }
+  async function regenerateLinks(ids: string[]) {
+    const { links: fresh } = await refreshLinks<{
+      links: Record<string, string>;
+    }>({ action: 'regenerate', guestIds: ids });
+    setShareLinks((current) => ({ ...current, ...fresh }));
+    setStaleIds((current) => current.filter((id) => !fresh[id]));
+    return Object.keys(fresh).length;
+  }
+  async function regenerateGuestUrl() {
+    if (
+      !window.confirm(
+        `Create a new invitation URL for ${guest?.name}? The old URL will keep working and forward to the new one. The QR code does not change.`,
+      )
+    )
+      return;
+    await regenerateLinks([guestId]);
+    setStatus(`New invitation URL ready for ${guest?.name}.`);
+  }
+  // After publishing, catch guests renamed since their URL was made.
+  async function offerStaleRegeneration() {
+    const { stale } = await refreshLinks<{ stale: string[] }>({
+      action: 'check',
+    });
+    setStaleIds(stale);
+    if (!stale.length) return false;
+    const names = initial.guests
+      .filter((g) => stale.includes(g.id))
+      .map((g) => g.name);
+    const shown = names.slice(0, 8).join(', ');
+    const more = names.length > 8 ? ` and ${names.length - 8} more` : '';
+    if (
+      !window.confirm(
+        `${stale.length} guest URL${stale.length === 1 ? '' : 's'} still show${stale.length === 1 ? 's' : ''} an old name (${shown}${more}). Regenerate ${stale.length === 1 ? 'it' : 'them'} now? Old URLs keep working and forward to the new ones; QR codes do not change.`,
+      )
+    ) {
+      setStatus(
+        `Published. ${stale.length} guest URL${stale.length === 1 ? ' still uses an old name' : 's still use old names'}.`,
+      );
+      return true;
+    }
+    const count = await regenerateLinks(stale);
+    setStatus(
+      `Published. Regenerated ${count} guest URL${count === 1 ? '' : 's'} with current names.`,
+    );
+    return true;
   }
   async function copyGuestUrl() {
     const rows = await selectedUrlRows([guestId]);
@@ -686,6 +747,7 @@ export function InvitationStudio({
                   setStatus(
                     'Published. Existing QR codes and admissions are unchanged.',
                   );
+                  await offerStaleRegeneration();
                 })
               }
             >
@@ -773,7 +835,27 @@ export function InvitationStudio({
               >
                 Copy URL
               </button>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={
+                  busy ||
+                  !guestId ||
+                  !link ||
+                  !shareLinks[guestId] ||
+                  guest?.revoked
+                }
+                onClick={() => void task(regenerateGuestUrl)}
+              >
+                Regenerate URL
+              </button>
             </div>
+            {guestId && staleIds.includes(guestId) && !guest?.revoked && (
+              <p className="notice" role="status">
+                This URL still shows the guest’s old name. Regenerate it to use
+                “{guest?.name}”.
+              </p>
+            )}
             {guestId && shareLinks[guestId] && link && !guest?.revoked && (
               <label>
                 Guest invitation URL
@@ -796,6 +878,33 @@ export function InvitationStudio({
               each guest’s own QR. Keep this page open while preparing the
               download.
             </p>
+            {staleIds.length > 0 && (
+              <div className="notice" role="status">
+                <p>
+                  {staleIds.length} guest URL
+                  {staleIds.length === 1
+                    ? ' still shows an old name'
+                    : 's still show old names'}
+                  . Regenerate before copying or downloading URLs.
+                </p>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void task(async () => {
+                      const count = await regenerateLinks(staleIds);
+                      setStatus(
+                        `Regenerated ${count} guest URL${count === 1 ? '' : 's'}. Old URLs keep working.`,
+                      );
+                    })
+                  }
+                >
+                  Regenerate {staleIds.length} outdated URL
+                  {staleIds.length === 1 ? '' : 's'}
+                </button>
+              </div>
+            )}
             <fieldset disabled={busy}>
               <label>
                 Find guests for download

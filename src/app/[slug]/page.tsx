@@ -1,6 +1,6 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import InvitationPage from '../i/[token]/page';
-import { tokenForShareSlug } from '@/server/invitation-links';
+import { resolveShareSlug } from '@/server/invitation-links';
 import { invitationMetadata } from '@/server/share-metadata';
 import { appOrigin } from '@/server/config';
 import type { Metadata } from 'next';
@@ -11,9 +11,9 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const token = await tokenForShareSlug(slug).catch(() => null);
-  if (!token) return {};
-  return invitationMetadata(token, `${appOrigin()}/${slug}`);
+  const result = await resolveShareSlug(slug).catch(() => null);
+  if (!result) return {};
+  return invitationMetadata(result.token, `${appOrigin()}/${result.slug}`);
 }
 export default async function GuestSharePage({
   params,
@@ -21,9 +21,12 @@ export default async function GuestSharePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const token = await tokenForShareSlug(slug);
-  if (!token) notFound();
+  const result = await resolveShareSlug(slug);
+  if (!result) notFound();
+  // A link sent before the guest was renamed still works and moves to the
+  // current readable address.
+  if (result.slug !== slug) redirect(`/${result.slug}`);
   // Render the same invitation in place, retaining its readable address. The QR
   // and RSVP continue using the canonical token and all existing access checks.
-  return InvitationPage({ params: Promise.resolve({ token }) });
+  return InvitationPage({ params: Promise.resolve({ token: result.token }) });
 }

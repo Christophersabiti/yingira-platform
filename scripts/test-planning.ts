@@ -400,4 +400,26 @@ assert.equal(
   null,
 );
 pass('Revocation and reissue invalidate old aliases without reactivating them');
+const deleteRpc = (client: SupabaseClient, guestId: string) =>
+  client.rpc('yingira_delete_guest', {
+    p_event_id: eventId,
+    p_guest_id: guestId,
+  });
+assert.equal((await deleteRpc(outsider.c, saved.id)).error?.code, '42501');
+const deleted = await deleteRpc(owner.c, saved.id);
+assert.ifError(deleted.error);
+state = await call(owner.c, 'state', { eventId });
+assert.equal(
+  state.guests.some((g: { id: string }) => g.id === saved.id),
+  false,
+);
+assert.equal(
+  (await service.rpc('yingira_resolve_share_link', { p_slug: nextSlug })).data,
+  null,
+);
+assert.match(
+  (await deleteRpc(owner.c, saved.id)).error?.message ?? '',
+  /Guest not found/,
+);
+pass('Never-admitted guests can be deleted along with their links');
 console.log(`${passed} planning integration checks passed`);

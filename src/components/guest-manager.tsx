@@ -186,6 +186,31 @@ export function GuestManager({
     },
     [eventId],
   );
+  const deleteGuest = useCallback(
+    async (original: PlanningGuest) => {
+      let r: Response;
+      try {
+        r = await fetch('/api/guests/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ eventId, guestId: original.id }),
+        });
+      } catch {
+        throw Error(
+          'Unable to reach Yingira. Check your connection and retry.',
+        );
+      }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw Error(d.message || 'Unable to delete this guest.');
+      setData((current) => ({
+        ...current,
+        guests: current.guests.filter((g) => g.id !== original.id),
+      }));
+      setEditing(null);
+      setMessage(`${original.name} was deleted.`);
+    },
+    [eventId],
+  );
   async function refresh() {
     const d = await planningCall<PlanningData>({ action: 'state', eventId });
     setData(d);
@@ -625,6 +650,7 @@ export function GuestManager({
         onSave={saveGuest}
         onCreate={createGuest}
         onAccess={changeAccess}
+        onDelete={deleteGuest}
       />
     </>
   );
@@ -767,12 +793,14 @@ function GuestEditor({
   onSave,
   onCreate,
   onAccess,
+  onDelete,
 }: {
   guest: PlanningGuest | 'new' | null;
   onClose: () => void;
   onSave: (original: PlanningGuest, guest: GuestInput) => Promise<void>;
   onCreate: (guest: GuestInput) => Promise<void>;
   onAccess: (original: PlanningGuest, action: AccessAction) => Promise<void>;
+  onDelete: (original: PlanningGuest) => Promise<void>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -800,6 +828,7 @@ function GuestEditor({
           onSave={onSave}
           onCreate={onCreate}
           onAccess={onAccess}
+          onDelete={onDelete}
         />
       )}
     </dialog>
@@ -812,12 +841,14 @@ function GuestEditorForm({
   onSave,
   onCreate,
   onAccess,
+  onDelete,
 }: {
   guest: PlanningGuest | null;
   onClose: () => void;
   onSave: (original: PlanningGuest, guest: GuestInput) => Promise<void>;
   onCreate: (guest: GuestInput) => Promise<void>;
   onAccess: (original: PlanningGuest, action: AccessAction) => Promise<void>;
+  onDelete: (original: PlanningGuest) => Promise<void>;
 }) {
   const [form, setForm] = useState<GuestInput>(() =>
     guest
@@ -970,6 +1001,36 @@ function GuestEditorForm({
                   }
                 >
                   Revoke invitation
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {guest && (
+          <div className="guest-drawer-access">
+            <strong>Delete guest</strong>
+            {guest.initialCount > 0 ? (
+              <p>
+                {guest.name} has been admitted, so their record is kept for the
+                gate history. Revoke the invitation instead.
+              </p>
+            ) : (
+              <>
+                <p>
+                  Permanently removes this guest, their QR code, links and RSVP.
+                  This cannot be undone. Printed cards will stop working.
+                </p>
+                <button
+                  type="button"
+                  className="button secondary danger"
+                  disabled={saving}
+                  onClick={() =>
+                    window.confirm(
+                      `Permanently delete ${guest.name}? Their invitation, QR code, links and RSVP will be removed. This cannot be undone.`,
+                    ) && act(() => onDelete(guest))
+                  }
+                >
+                  Delete guest
                 </button>
               </>
             )}

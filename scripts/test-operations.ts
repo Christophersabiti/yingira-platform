@@ -331,6 +331,12 @@ try {
   pass(
     'Exit/re-entry preserves initial allowance and concurrent re-entry cannot duplicate occupancy',
   );
+  const refusedDelete = await owner.c.rpc('yingira_delete_guest', {
+    p_event_id: eventId,
+    p_guest_id: g.id,
+  });
+  assert.match(refusedDelete.error?.message ?? '', /gate activity/);
+  pass('Admitted guests cannot be deleted');
   assert(
     (
       await raw(staff.c, 'movement', {

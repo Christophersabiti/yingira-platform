@@ -92,6 +92,11 @@ test('usher recovers a lost admission response without admitting twice', async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Start usher shift' }).click();
   await expect(page.getByRole('button', { name: 'Open camera' })).toBeVisible();
+  // Ushers scan first; the guest lookup stays collapsed until asked for.
+  await expect(page.getByLabel('Find guest at the gate')).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: 'Look up a guest', exact: true }),
+  ).toHaveAttribute('aria-expanded', 'false');
   await page.screenshot({ path: '.local/scanner-mobile.png', fullPage: true });
   await page.getByText('Use an invitation link instead').click();
   await page

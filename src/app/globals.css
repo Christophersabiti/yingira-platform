@@ -1663,6 +1663,67 @@ td small,
 .staff-workspace > .notice {
   margin-bottom: 20px;
 }
+/* Scanner first; guest lookup opens below it on demand. */
+.lookup-toggle {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.staff-workspace .scanner-content {
+  padding-bottom: 20px;
+}
+.lookup-toggle .button {
+  width: 100%;
+  gap: 10px;
+}
+.lookup-panel[hidden] {
+  display: none;
+}
+.lookup-panel {
+  scroll-margin-top: 16px;
+}
+.lookup-panel-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -28px -28px 16px;
+  padding: 20px 28px 14px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  border-radius: 12px 12px 0 0;
+}
+.lookup-panel-heading h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.lookup-panel-heading .button {
+  gap: 6px;
+  flex-shrink: 0;
+}
+.lookup-gate strong {
+  color: var(--ink);
+}
+.gate-operations fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.gate-operations .section-heading h3 {
+  font-size: 16px;
+  margin: 0;
+}
+@media (max-width: 760px) {
+  /* Matches the smaller .panel padding at this width. */
+  .lookup-panel-heading {
+    margin: -22px -22px 16px;
+    padding: 16px 22px 12px;
+  }
+}
 @media (max-width: 640px) {
   .staff-workspace {
     padding: 16px;
@@ -1672,6 +1733,9 @@ td small,
   }
   .staff-heading h1 {
     font-size: 2rem;
+  }
+  .lookup-toggle {
+    padding: 0 20px;
   }
 }
 

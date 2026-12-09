@@ -88,6 +88,14 @@ test('Admin configures household RSVP and seating; supervisor records exit and r
   ).toBeDisabled();
   await page.goto(`/work/${fixture.eventId}?role=supervisor`);
   await page.getByRole('button', { name: 'Start supervisor shift' }).click();
+  // Supervisors start with the lookup open; it collapses and reopens.
+  await page
+    .getByRole('button', { name: 'Hide guest lookup', exact: true })
+    .click();
+  await expect(page.getByLabel('Find guest at the gate')).toBeHidden();
+  await page
+    .getByRole('button', { name: 'Look up a guest', exact: true })
+    .click();
   await page
     .getByLabel('Find guest at the gate')
     .fill('Operations Journey Guest');

@@ -23,9 +23,14 @@ export function Scanner({
   origin,
   userId,
   leaseId,
+  gate,
+  onGateChange,
 }: {
   userId: string;
   leaseId: string;
+  /** Gate shared with guest lookup & movements; owned by the workspace. */
+  gate: string;
+  onGateChange: (gateId: string) => void;
   event: { id: string; title: string; gates: { id: string; name: string }[] };
   origin: string;
 }) {
@@ -53,10 +58,7 @@ export function Scanner({
     camera = useRef<QrScanner | null>(null),
     busyRef = useRef(false),
     pendingRef = useRef<Extract<Command, { action: 'admit' }> | null>(restored);
-  const [gate, setGate] = useState(
-      restored?.gateId ?? event.gates[0]?.id ?? '',
-    ),
-    [cameraOn, setCameraOn] = useState(false),
+  const [cameraOn, setCameraOn] = useState(false),
     [cameraError, setCameraError] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(
@@ -83,6 +85,13 @@ export function Scanner({
     [receipt, setReceipt] = useState<Receipt | null>(null),
     [unknown, setUnknown] = useState(!!restored),
     [offline, setOffline] = useState(false);
+  useEffect(() => {
+    // A recovered admission belongs to the gate it was started at.
+    if (restored?.gateId && restored.gateId !== gate)
+      onGateChange(restored.gateId);
+    // Only on mount: later gate changes come from the usher.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   async function validate(raw: string) {
     if (busyRef.current || pendingRef.current) return;
     const parsed = parseQr(raw, origin);
@@ -247,7 +256,7 @@ export function Scanner({
             onChange={(e) => {
               camera.current?.stop();
               setCameraOn(false);
-              setGate(e.target.value);
+              onGateChange(e.target.value);
             }}
           >
             {event.gates.map((g) => (

@@ -14,12 +14,20 @@ export function GateOperations({
   leaseId,
   role,
   gates,
+  gate,
+  onGateChange,
+  showGatePicker,
 }: {
   eventId: string;
   userId: string;
   leaseId: string;
   role: 'supervisor' | 'usher';
   gates: { id: string; name: string }[];
+  /** Gate shared with the scanner; owned by the workspace. */
+  gate: string;
+  onGateChange: (gateId: string) => void;
+  /** False when the scanner above already shows the gate picker. */
+  showGatePicker: boolean;
 }) {
   const storageKey = `yingira-operation-pending:${userId}:${eventId}`;
   const [recovery] = useState(() => {
@@ -40,8 +48,7 @@ export function GateOperations({
       return { intent: null, blocked: true };
     }
   });
-  const [gate, setGate] = useState(gates[0]?.id || ''),
-    [search, setSearch] = useState(''),
+  const [search, setSearch] = useState(''),
     [guests, setGuests] = useState<LookupGuest[]>([]),
     [selected, setSelected] = useState<LookupGuest | null>(null),
     [quantity, setQuantity] = useState(1),
@@ -58,6 +65,14 @@ export function GateOperations({
     [pending, setPending] = useState<OperationsCommand | null>(recovery.intent),
     [blocked] = useState(recovery.blocked);
   const lock = useRef(false);
+  // Lookup results are per gate: clear them whenever the shared gate changes.
+  const [resultsGate, setResultsGate] = useState(gate);
+  if (resultsGate !== gate) {
+    setResultsGate(gate);
+    setGuests([]);
+    setSelected(null);
+  }
+  const gateName = gates.find((g) => g.id === gate)?.name ?? 'No gate';
   const context = { eventId, gateId: gate, leaseId };
   async function refresh() {
     setRequests(
@@ -127,8 +142,7 @@ export function GateOperations({
     );
   }
   return (
-    <section className="panel gate-operations">
-      <h2>Guest lookup & movements</h2>
+    <div className="gate-operations">
       <p>
         Find a guest by name, last four phone digits, or invitation link. Verify
         their identity before recording a movement. Re-entry is only for people
@@ -175,23 +189,26 @@ export function GateOperations({
             });
           }}
         >
-          <label>
-            Gate for movements
-            <select
-              value={gate}
-              onChange={(e) => {
-                setGate(e.target.value);
-                setGuests([]);
-                setSelected(null);
-              }}
-            >
-              {gates.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {showGatePicker ? (
+            <label>
+              Your gate
+              <select
+                value={gate}
+                onChange={(e) => onGateChange(e.target.value)}
+              >
+                {gates.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className="lookup-gate">
+              Recording movements at <strong>{gateName}</strong>. Change your
+              gate above the scanner.
+            </p>
+          )}
           <label>
             Find guest at the gate
             <input
@@ -383,6 +400,6 @@ export function GateOperations({
           </div>
         ))}
       </fieldset>
-    </section>
+    </div>
   );
 }

@@ -2,6 +2,7 @@
 import { GateOperations } from './gate-operations';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { UserSearch, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { command } from './command-form';
 import { ScannerClient } from './scanner-client';
@@ -31,7 +32,19 @@ export function StaffWorkspace({
   const [error, setError] = useState('');
   const [overview, setOverview] = useState<SupervisorOverview | null>(null);
   const [scanning, setScanning] = useState(role === 'usher');
+  // One gate drives both the scanner and guest movements.
+  const [gate, setGate] = useState(event.gates[0]?.id ?? '');
+  // Ushers scan first; supervisors start on the lookup and exception queue.
+  const [lookupOpen, setLookupOpen] = useState(role === 'supervisor');
+  const lookupRef = useRef<HTMLElement>(null);
   const running = useRef(false);
+  const operationPendingKey = `yingira-operation-pending:${userId}:${event.id}`;
+  function openLookup() {
+    setLookupOpen(true);
+    requestAnimationFrame(() =>
+      lookupRef.current?.scrollIntoView({ block: 'start' }),
+    );
+  }
   async function start() {
     if (busy) return;
     setBusy(true);
@@ -49,8 +62,11 @@ export function StaffWorkspace({
         leaseId: currentLease,
         role,
       });
-      if (r.ok) setActive(true);
-      else setError(r.message);
+      if (r.ok) {
+        setActive(true);
+        // A movement left unconfirmed must be recovered from the lookup panel.
+        if (sessionStorage.getItem(operationPendingKey)) setLookupOpen(true);
+      } else setError(r.message);
     } catch {
       setError(
         'Could not confirm the shift. Check your connection and try again.',
@@ -63,12 +79,13 @@ export function StaffWorkspace({
     if (busy) return;
     if (
       sessionStorage.getItem(`yingira-pending:${userId}:${event.id}`) ||
-      sessionStorage.getItem(`yingira-operation-pending:${userId}:${event.id}`)
+      sessionStorage.getItem(operationPendingKey)
     ) {
       setError(
         'Recover the pending admission or gate operation before ending your shift.',
       );
       setScanning(true);
+      if (sessionStorage.getItem(operationPendingKey)) setLookupOpen(true);
       return;
     }
     setBusy(true);
@@ -261,21 +278,56 @@ export function StaffWorkspace({
               )}
             </section>
           )}
-          <GateOperations
-            eventId={event.id}
-            userId={userId}
-            leaseId={leaseId}
-            role={role}
-            gates={event.gates}
-          />
           {scanning && (
             <ScannerClient
               userId={userId}
               leaseId={leaseId}
               event={event}
               origin={origin}
+              gate={gate}
+              onGateChange={setGate}
             />
           )}
+          <div className="lookup-toggle">
+            <button
+              type="button"
+              className="button secondary"
+              aria-expanded={lookupOpen}
+              aria-controls="guest-lookup"
+              onClick={() => (lookupOpen ? setLookupOpen(false) : openLookup())}
+            >
+              <UserSearch size={18} />
+              {lookupOpen ? 'Hide guest lookup' : 'Look up a guest'}
+            </button>
+          </div>
+          <section
+            id="guest-lookup"
+            ref={lookupRef}
+            className="panel lookup-panel"
+            aria-labelledby="guest-lookup-title"
+            hidden={!lookupOpen}
+          >
+            <div className="lookup-panel-heading">
+              <h2 id="guest-lookup-title">Guest lookup & movements</h2>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setLookupOpen(false)}
+              >
+                <X size={16} /> Close
+              </button>
+            </div>
+            <GateOperations
+              eventId={event.id}
+              userId={userId}
+              leaseId={leaseId}
+              role={role}
+              gates={event.gates}
+              gate={gate}
+              onGateChange={setGate}
+              showGatePicker={!scanning}
+            />
+          </section>
         </>
       )}
     </main>

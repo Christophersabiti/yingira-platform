@@ -8,3 +8,4 @@ supabase/.branches
 
 .local
 next-env.d.ts
+supabase/templates

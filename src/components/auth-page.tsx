@@ -1,14 +1,16 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import { signIn, signUp } from '@/app/auth/actions';
+import { resendConfirmation, signIn, signUp } from '@/app/auth/actions';
 export function AuthPage({
   register = false,
   error,
   message,
+  resend = false,
 }: {
   register?: boolean;
   error?: string;
   message?: string;
+  resend?: boolean;
 }) {
   return (
     <div className="auth-page">
@@ -89,6 +91,27 @@ export function AuthPage({
             <ArrowRight size={17} />
           </button>
         </form>
+        {!register && (
+          <details className="auth-resend" open={resend}>
+            <summary>Didn’t get your confirmation email?</summary>
+            <form action={resendConfirmation}>
+              <label>
+                Email address
+                <input
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  required
+                  maxLength={254}
+                />
+              </label>
+              <button className="button secondary">
+                Resend confirmation email
+              </button>
+            </form>
+          </details>
+        )}
         <p className="auth-switch">
           {register ? 'Already have an account?' : 'New to Yingira?'}{' '}
           <Link href={register ? '/login' : '/register'}>

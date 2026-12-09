@@ -4,8 +4,9 @@ import { redirect } from 'next/navigation';
 export default async function Login({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; message?: string }>;
+  searchParams: Promise<{ error?: string; message?: string; resend?: string }>;
 }) {
   if (!isConfigured()) redirect('/setup');
-  return <AuthPage {...await searchParams} />;
+  const { resend, ...params } = await searchParams;
+  return <AuthPage {...params} resend={resend === '1'} />;
 }

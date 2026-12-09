@@ -948,6 +948,19 @@ td small,
 .auth-form form small {
   display: block;
 }
+.auth-resend {
+  margin-top: 22px;
+  font-size: 13px;
+}
+.auth-resend summary {
+  cursor: pointer;
+  text-align: center;
+  color: var(--green);
+  font-weight: 600;
+}
+.auth-resend form {
+  margin-top: 14px;
+}
 .auth-switch {
   margin-top: 27px;
   text-align: center;

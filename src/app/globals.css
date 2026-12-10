@@ -3452,6 +3452,14 @@ details.panel summary {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
+.guest-stats small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.guest-stat-revoked dd {
+  color: var(--muted);
+}
 .guest-toolbar {
   display: flex;
   gap: 12px;

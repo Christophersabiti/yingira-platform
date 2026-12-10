@@ -115,7 +115,9 @@ export function EventView({
               [
                 'Allowed people',
                 event.metrics.capacity,
-                'Across all invitations',
+                event.metrics.revoked
+                  ? `Active invitations only · ${event.metrics.revoked} revoked not counted`
+                  : 'Across active invitations',
               ],
               [
                 'People admitted',

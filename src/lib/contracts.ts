@@ -161,6 +161,8 @@ export type EventDetail = {
   metrics: {
     invitations: number;
     capacity: number;
+    /** Revoked invitations; not included in `capacity`. Absent before the 2026-12-10 migration. */
+    revoked?: number;
     admitted: number;
     inside: number;
   };

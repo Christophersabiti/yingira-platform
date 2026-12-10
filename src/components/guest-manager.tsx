@@ -38,6 +38,7 @@ export function GuestManager({
   const [data, setData] = useState(initial),
     [search, setSearch] = useState(''),
     [category, setCategory] = useState(''),
+    [access, setAccess] = useState<'' | 'active' | 'revoked'>(''),
     [editing, setEditing] = useState<PlanningGuest | 'new' | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
@@ -63,15 +64,23 @@ export function GuestManager({
   const deferredSearch = useDeferredValue(search);
   const visible = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
-    return data.guests.filter(
+    const matches = data.guests.filter(
       (g) =>
         (!category || g.category === category) &&
+        (!access || (access === 'revoked') === g.revoked) &&
         (!q ||
           [g.name, g.phone, g.email, g.tableLabel].some((v) =>
             v.toLowerCase().includes(q),
           )),
     );
-  }, [data.guests, category, deferredSearch]);
+    // Revoked invitations sit together at the bottom; order is otherwise kept.
+    return matches.some((g) => g.revoked)
+      ? [
+          ...matches.filter((g) => !g.revoked),
+          ...matches.filter((g) => g.revoked),
+        ]
+      : matches;
+  }, [data.guests, category, access, deferredSearch]);
   const categories = useMemo(
     () =>
       Array.from(
@@ -82,12 +91,16 @@ export function GuestManager({
   const totals = useMemo(
     () =>
       visible.reduce(
+        // A revoked invitation cannot be used at the gate, so its people are
+        // not counted as allowed; they are reported separately instead.
         (t, g) => ({
-          people: t.people + g.capacity,
+          people: t.people + (g.revoked ? 0 : g.capacity),
           admitted: t.admitted + g.initialCount,
-          unassigned: t.unassigned + (g.tableLabel ? 0 : 1),
+          unassigned: t.unassigned + (g.tableLabel || g.revoked ? 0 : 1),
+          revoked: t.revoked + (g.revoked ? 1 : 0),
+          revokedPeople: t.revokedPeople + (g.revoked ? g.capacity : 0),
         }),
-        { people: 0, admitted: 0, unassigned: 0 },
+        { people: 0, admitted: 0, unassigned: 0, revoked: 0, revokedPeople: 0 },
       ),
     [visible],
   );
@@ -260,6 +273,7 @@ export function GuestManager({
           'Category',
           'Note',
           'Admitted',
+          'Status',
         ],
         ...visible.map((g) => [
           g.name,
@@ -270,6 +284,7 @@ export function GuestManager({
           g.category,
           g.note,
           g.initialCount,
+          g.revoked ? 'Revoked' : 'Active',
         ]),
       ]),
       'yingira-guests.csv',
@@ -609,6 +624,16 @@ export function GuestManager({
               <dt>No table</dt>
               <dd>{totals.unassigned.toLocaleString()}</dd>
             </div>
+            {totals.revoked > 0 && (
+              <div className="guest-stat-revoked">
+                <dt>Revoked</dt>
+                <dd>{totals.revoked.toLocaleString()}</dd>
+                <small>
+                  {totals.revokedPeople.toLocaleString()}{' '}
+                  {totals.revokedPeople === 1 ? 'person' : 'people'} not counted
+                </small>
+              </div>
+            )}
           </dl>
         </div>
         <div className="guest-toolbar">
@@ -634,6 +659,18 @@ export function GuestManager({
               {categories.map((c) => (
                 <option key={c}>{c}</option>
               ))}
+            </select>
+          </label>
+          <label className="guest-filter">
+            <span className="sr-only">Invitation status</span>
+            <select
+              aria-label="Invitation status"
+              value={access}
+              onChange={(e) => setAccess(e.target.value as typeof access)}
+            >
+              <option value="">All invitations</option>
+              <option value="active">Active only</option>
+              <option value="revoked">Revoked only</option>
             </select>
           </label>
         </div>
@@ -670,7 +707,7 @@ const GuestTable = memo(function GuestTable({
   if (!guests.length)
     return (
       <p className="guest-empty">
-        No guests match. Try another search or category.
+        No guests match. Try another search, category or status.
       </p>
     );
   return (

@@ -17,13 +17,13 @@ export function StaffWorkspace({
   userId,
   role,
   isAdmin,
-  origin,
+  origins,
 }: {
   event: Pick<EventDetail, 'id' | 'title' | 'venue' | 'status' | 'gates'>;
   userId: string;
   role: StaffRole;
   isAdmin: boolean;
-  origin: string;
+  origins: string[];
 }) {
   const router = useRouter();
   const [leaseId, setLeaseId] = useState('');
@@ -283,7 +283,7 @@ export function StaffWorkspace({
               userId={userId}
               leaseId={leaseId}
               event={event}
-              origin={origin}
+              origins={origins}
               gate={gate}
               onGateChange={setGate}
             />

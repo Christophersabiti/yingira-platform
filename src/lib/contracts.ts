@@ -190,11 +190,16 @@ export type PublicInvitation = {
   capacity: number;
   tableLabel: string;
 };
-export function parseQr(value: string, origin: string): string | null {
+export function parseQr(
+  value: string,
+  origins: string | string[],
+): string | null {
   try {
     const url = new URL(value);
-    if (url.origin !== new URL(origin).origin || url.search || url.hash)
-      return null;
+    const allowed = (Array.isArray(origins) ? origins : [origins]).map(
+      (o) => new URL(o).origin,
+    );
+    if (!allowed.includes(url.origin) || url.search || url.hash) return null;
     const match = url.pathname.match(/^\/i\/([A-Za-z0-9_-]{43})$/);
     return match?.[1] ?? null;
   } catch {

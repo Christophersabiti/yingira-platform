@@ -20,7 +20,7 @@ import {
 import { command } from './command-form';
 export function Scanner({
   event,
-  origin,
+  origins,
   userId,
   leaseId,
   gate,
@@ -32,7 +32,7 @@ export function Scanner({
   gate: string;
   onGateChange: (gateId: string) => void;
   event: { id: string; title: string; gates: { id: string; name: string }[] };
-  origin: string;
+  origins: string[];
 }) {
   const [recovery] = useState(() => {
     try {
@@ -94,7 +94,7 @@ export function Scanner({
   }, []);
   async function validate(raw: string) {
     if (busyRef.current || pendingRef.current) return;
-    const parsed = parseQr(raw, origin);
+    const parsed = parseQr(raw, origins);
     if (!parsed) {
       setError('This is not a Yingira invitation for this site.');
       return;
@@ -439,7 +439,7 @@ export function Scanner({
                   <input
                     type="url"
                     name="link"
-                    placeholder={`${origin}/i/…`}
+                    placeholder={`${origins[0]}/i/…`}
                     required
                     disabled={busy}
                   />

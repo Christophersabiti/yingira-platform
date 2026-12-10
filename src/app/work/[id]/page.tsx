@@ -1,5 +1,5 @@
 import { authenticated, query } from '@/server/data';
-import { appOrigin } from '@/server/config';
+import { qrOrigins } from '@/server/config';
 import type { EventDetail } from '@/lib/contracts';
 import { StaffWorkspace } from '@/components/staff-workspace';
 import { notFound } from 'next/navigation';
@@ -35,7 +35,7 @@ export default async function WorkPage({
         status: event.status,
         gates: event.gates,
       }}
-      origin={appOrigin()}
+      origins={qrOrigins()}
     />
   );
 }

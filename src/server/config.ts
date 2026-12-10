@@ -16,8 +16,34 @@ export function encryptionKey() {
   if (!key) throw new Error('Invitation encryption is not configured');
   return key;
 }
+// Links already shared with guests use the custom domain. In production a
+// missing or *.vercel.app APP_ORIGIN must not silently switch new links to the
+// vercel.app alias, so fall back to the project's production custom domain.
 export function appOrigin() {
-  return new URL(process.env.APP_ORIGIN ?? 'http://localhost:3000').origin;
+  const configured = process.env.APP_ORIGIN;
+  const production =
+    process.env.VERCEL_ENV === 'production'
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL
+      : undefined;
+  if (
+    production &&
+    (!configured || new URL(configured).hostname.endsWith('.vercel.app'))
+  )
+    return new URL(`https://${production}`).origin;
+  return new URL(configured ?? 'http://localhost:3000').origin;
+}
+// Printed cards may carry QR codes from the vercel.app alias; the gate still
+// admits them because the alias redirects to the same deployment.
+const legacyQrOrigins = ['https://yingira-platform.vercel.app'];
+export function qrOrigins() {
+  const configured = process.env.APP_ORIGIN;
+  return [
+    ...new Set([
+      appOrigin(),
+      ...(configured ? [new URL(configured).origin] : []),
+      ...legacyQrOrigins,
+    ]),
+  ];
 }
 export function isAllowedOrigin(request: Request) {
   // Fetch Metadata is browser-controlled: page scripts cannot forge Sec-* headers.

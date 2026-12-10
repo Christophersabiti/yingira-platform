@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import Link from 'next/link';
+import { EventNav } from './event-nav';
 import {
   whatsappCall,
   type WhatsAppCommand,
@@ -65,9 +65,7 @@ export function EventWhatsApp({
   }
   return (
     <>
-      <Link className="back-link" href={`/events/${eventId}/plan`}>
-        ← Planning workspace
-      </Link>
+      <EventNav eventId={eventId} title={title} />
       <span className="eyebrow">GUEST COMMUNICATION</span>
       <h1>Automated WhatsApp</h1>
       <p>{title}</p>

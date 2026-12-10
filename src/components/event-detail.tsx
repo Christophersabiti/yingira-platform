@@ -1,29 +1,79 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  Check,
-  Copy,
-  Plus,
-  ScanLine,
-  Users,
-} from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Plus, ScanLine, Users } from 'lucide-react';
 import type { EventDetail } from '@/lib/contracts';
+import { fmt, type EventInsights } from '@/lib/insights';
+import { eventLinks, guestViews, isGuestView } from '@/lib/event-links';
 import { CommandForm } from './command-form';
+import { EventNav } from './event-nav';
+import { EventScorecards } from './event-scorecards';
+const tabs = ['guests', 'team', 'activity'] as const;
+type Tab = (typeof tabs)[number];
 export function EventView({
   event,
   links,
+  insights,
 }: {
   event: EventDetail;
   links: Record<string, string>;
+  insights: EventInsights | null;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
   const [adding, setAdding] = useState(false),
-    [copied, setCopied] = useState(''),
-    [tab, setTab] = useState('guests');
+    [copied, setCopied] = useState('');
+  // Tab and guest filter live in the URL so scorecards and charts can link here.
+  const tab: Tab = tabs.find((t) => t === params.get('tab')) ?? 'guests';
+  const rawShow = params.get('show');
+  const show = isGuestView(rawShow) ? rawShow : 'all';
+  function setView(next: { tab?: Tab; show?: string }) {
+    const q = new URLSearchParams(params.toString());
+    for (const [k, v] of Object.entries(next)) {
+      if (
+        !v ||
+        (k === 'tab' && v === 'guests') ||
+        (k === 'show' && v === 'all')
+      )
+        q.delete(k);
+      else q.set(k, v);
+    }
+    const qs = q.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
+  const setTab = (t: Tab) => setView({ tab: t });
+  const seated = useMemo(
+    () => new Set(insights?.seating.seatedIds ?? []),
+    [insights],
+  );
+  const guests = useMemo(
+    () =>
+      event.guests.filter((g) => {
+        switch (show) {
+          case 'active':
+            return !g.revoked;
+          case 'revoked':
+            return g.revoked;
+          case 'arrived':
+            return g.initial_count > 0;
+          case 'waiting':
+            return !g.revoked && g.initial_count === 0;
+          case 'unseated':
+            return (
+              !g.revoked &&
+              !(insights ? seated.has(g.id) : g.table_label.trim())
+            );
+          case 'plus-ones':
+            return !g.revoked && g.capacity > 1;
+          default:
+            return true;
+        }
+      }),
+    [event.guests, show, insights, seated],
+  );
+  const to = eventLinks(event.id);
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') router.refresh();
@@ -32,9 +82,13 @@ export function EventView({
   }, [router]);
   return (
     <>
-      <Link className="back-link" href="/dashboard">
-        <ArrowLeft size={15} /> All events
-      </Link>
+      {event.isAdmin ? (
+        <EventNav eventId={event.id} title={event.title} />
+      ) : (
+        <Link className="back-link" href="/dashboard">
+          ← All events
+        </Link>
+      )}
       <div className="page-heading">
         <div>
           <span className="eyebrow">
@@ -62,25 +116,6 @@ export function EventView({
           </Link>
         </div>
       </div>
-      <nav className="planning-nav" aria-label="Event planning">
-        {event.isAdmin && (
-          <Link className="button" href={`/events/${event.id}/plan`}>
-            Plan event & billing
-          </Link>
-        )}
-        <Link
-          className="button secondary"
-          href={`/events/${event.id}/operations`}
-        >
-          Responses, seating & email
-        </Link>
-        <Link className="button secondary" href={`/events/${event.id}/guests`}>
-          Manage guests & bulk import
-        </Link>
-        <Link className="button secondary" href={`/events/${event.id}/studio`}>
-          Invitation Studio
-        </Link>
-      </nav>
       <div className="event-status-row">
         <span className={`badge ${event.status === 'active' ? 'green' : ''}`}>
           {event.status === 'active'
@@ -105,40 +140,15 @@ export function EventView({
       </div>
       {event.isAdmin ? (
         <>
-          <div className="metrics">
-            {[
-              [
-                'Invitations',
-                event.metrics.invitations,
-                'Individual invitation groups',
-              ],
-              [
-                'Allowed people',
-                event.metrics.capacity,
-                event.metrics.revoked
-                  ? `Active invitations only · ${event.metrics.revoked} revoked not counted`
-                  : 'Across active invitations',
-              ],
-              [
-                'People admitted',
-                event.metrics.admitted,
-                'Initial entries recorded',
-              ],
-              ['Estimated inside', event.metrics.inside, 'Entries minus exits'],
-            ].map(([label, count, note]) => (
-              <div className="metric" key={label}>
-                <span>{label}</span>
-                <strong>{count}</strong>
-                <small>{note}</small>
-              </div>
-            ))}
-          </div>
-          <div className="tabs">
+          {insights && (
+            <EventScorecards eventId={event.id} insights={insights} />
+          )}
+          <div className="tabs" id="guest-list">
             <button
               className={tab === 'guests' ? 'selected' : ''}
               onClick={() => setTab('guests')}
             >
-              Guest list <span>{event.guests.length}</span>
+              Guest list <span>{fmt(event.guests.length)}</span>
             </button>
             <button
               className={tab === 'team' ? 'selected' : ''}
@@ -221,6 +231,47 @@ export function EventView({
                   </CommandForm>
                 </section>
               )}
+              {event.guests.length > 0 && (
+                <div className="guest-view-row">
+                  <label className="guest-view">
+                    <span>Show</span>
+                    <select
+                      aria-label="Show guests"
+                      value={show}
+                      onChange={(e) => setView({ show: e.target.value })}
+                    >
+                      {Object.entries(guestViews).map(([v, label]) => (
+                        <option key={v} value={v}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <span className="muted" role="status">
+                    {fmt(guests.length)} of {fmt(event.guests.length)}{' '}
+                    invitations ·{' '}
+                    {fmt(guests.reduce((n, g) => n + g.capacity, 0))} people
+                  </span>
+                  {show !== 'all' && (
+                    <button
+                      className="text-button"
+                      onClick={() => setView({ show: 'all' })}
+                    >
+                      Clear filter
+                    </button>
+                  )}
+                  <Link
+                    className="text-button"
+                    href={to.guests(
+                      show === 'revoked' || show === 'active'
+                        ? show
+                        : undefined,
+                    )}
+                  >
+                    Edit in guest manager <ArrowUpRight size={14} />
+                  </Link>
+                </div>
+              )}
               {event.guests.length === 0 ? (
                 <div className="empty-state">
                   <Users size={32} />
@@ -239,7 +290,14 @@ export function EventView({
                       </tr>
                     </thead>
                     <tbody>
-                      {event.guests.map((g) => (
+                      {guests.length === 0 && (
+                        <tr>
+                          <td colSpan={4} className="muted">
+                            No invitations match “{guestViews[show]}”.
+                          </td>
+                        </tr>
+                      )}
+                      {guests.map((g) => (
                         <tr key={g.id}>
                           <td>
                             <strong>{g.name}</strong>
@@ -431,6 +489,22 @@ export function EventView({
                 <h2>Recent gate activity</h2>
                 <span className="live-label">Updates every 5 seconds</span>
               </div>
+              {insights?.gates && insights.gates.length > 0 && (
+                <div className="gate-summary">
+                  {insights.gates.map((g) => (
+                    <div key={g.gate}>
+                      <strong>{g.gate}</strong>
+                      <small>
+                        {fmt(g.entries)} admitted · {fmt(g.reentries)}{' '}
+                        re-entered · {fmt(g.exits)} exited
+                      </small>
+                    </div>
+                  ))}
+                  <Link className="text-button" href={to.insights('gates')}>
+                    Gate charts <ArrowUpRight size={14} />
+                  </Link>
+                </div>
+              )}
               {event.recent.length === 0 ? (
                 <p className="muted">
                   The first successful admission will appear here.

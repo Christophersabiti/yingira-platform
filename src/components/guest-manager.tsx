@@ -26,19 +26,22 @@ import {
   reviewRows,
   type GuestField,
 } from '@/lib/guest-import';
+import { EventNav } from './event-nav';
 export function GuestManager({
   eventId,
   title,
   initial,
+  initialAccess = '',
 }: {
   eventId: string;
   title: string;
   initial: PlanningData;
+  initialAccess?: '' | 'active' | 'revoked';
 }) {
   const [data, setData] = useState(initial),
     [search, setSearch] = useState(''),
     [category, setCategory] = useState(''),
-    [access, setAccess] = useState<'' | 'active' | 'revoked'>(''),
+    [access, setAccess] = useState<'' | 'active' | 'revoked'>(initialAccess),
     [editing, setEditing] = useState<PlanningGuest | 'new' | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
@@ -292,9 +295,7 @@ export function GuestManager({
   }
   return (
     <>
-      <Link className="back-link" href={`/events/${eventId}`}>
-        ← Event workspace
-      </Link>
+      <EventNav eventId={eventId} title={title} />
       <div className="page-heading">
         <div>
           <span className="eyebrow">GUESTS · {title}</span>

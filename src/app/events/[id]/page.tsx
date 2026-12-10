@@ -3,6 +3,7 @@ import { EventView } from '@/components/event-detail';
 import { authenticated, query } from '@/server/data';
 import { appOrigin, encryptionKey } from '@/server/config';
 import { eventShareLinks } from '@/server/invitation-links';
+import { eventInsights } from '@/server/insights';
 import { invitationLinks } from '@/lib/tokens';
 import type { EventDetail } from '@/lib/contracts';
 import { notFound, redirect } from 'next/navigation';
@@ -23,7 +24,10 @@ export default async function EventPage({
       ? [process.env.INVITATION_PREVIOUS_ENCRYPTION_KEY]
       : []),
   ]);
-  const shareLinks = await eventShareLinks(db, id);
+  const [shareLinks, insights] = await Promise.all([
+    eventShareLinks(db, id),
+    eventInsights(db, event),
+  ]);
   const readableLinks = Object.fromEntries(
     Object.keys(links)
       .filter((id) => shareLinks[id])
@@ -37,6 +41,7 @@ export default async function EventPage({
           guests: event.guests.map((g) => ({ ...g, token_ciphertext: null })),
         }}
         links={readableLinks}
+        insights={insights}
       />
     </Shell>
   );

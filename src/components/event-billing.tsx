@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
+import { EventNav } from './event-nav';
 import {
   billingCall,
   type BillingCommand,
@@ -71,9 +72,7 @@ export function EventBilling({
   }
   return (
     <>
-      <Link className="back-link" href={`/events/${eventId}/plan`}>
-        ← Planning workspace
-      </Link>
+      <EventNav eventId={eventId} title={event.event.title} />
       <div className="page-heading">
         <div>
           <span className="eyebrow">COMMERCIAL WORKSPACE</span>

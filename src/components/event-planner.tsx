@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { EventNav } from './event-nav';
 import {
   commerceCall,
   commerceSchema,
@@ -372,9 +373,7 @@ export function EventPlanner({ initial }: { initial: CommerceState }) {
   return (
     <>
       <div className="planner-screen">
-        <Link className="back-link" href={`/events/${eid}`}>
-          ← Event workspace
-        </Link>
+        <EventNav eventId={eid} title={data.event.title} />
         <div className="page-heading">
           <div>
             <span className="eyebrow">PLAN THE WHOLE EVENT</span>

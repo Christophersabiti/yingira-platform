@@ -7,10 +7,14 @@ import type { EventDetail } from '@/lib/contracts';
 import type { PlanningData } from '@/lib/planning';
 export default async function GuestsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ status?: string }>;
 }) {
   const { id } = await params;
+  const { status } = await searchParams;
+  const access = status === 'active' || status === 'revoked' ? status : '';
   if (!z.string().uuid().safeParse(id).success) notFound();
   const { db, user } = await authenticated();
   const event = await query<EventDetail>('event', { eventId: id });
@@ -24,7 +28,13 @@ export default async function GuestsPage({
   data.guests = data.guests.map((g) => ({ ...g, tokenCiphertext: null }));
   return (
     <Shell email={user.email || ''}>
-      <GuestManager eventId={id} title={event.title} initial={data} />
+      <GuestManager
+        key={access}
+        initialAccess={access}
+        eventId={id}
+        title={event.title}
+        initial={data}
+      />
     </Shell>
   );
 }

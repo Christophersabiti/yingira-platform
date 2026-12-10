@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { EventNav } from './event-nav';
 import {
   guestUrlsCsv,
   guestUrlsText,
@@ -334,9 +334,7 @@ export function InvitationStudio({
   }
   return (
     <>
-      <Link className="back-link" href={`/events/${eventId}`}>
-        ← Event workspace
-      </Link>
+      <EventNav eventId={eventId} title={event.title} />
       <div className="page-heading">
         <div>
           <span className="eyebrow">INVITATION STUDIO · {event.title}</span>

@@ -1,32 +1,35 @@
 'use client';
 import { useRef, useState } from 'react';
-import Link from 'next/link';
 import {
   operationsCall,
   type OperationsCommand,
   type OperationsState,
 } from '@/lib/operations';
 import { csvText, downloadText } from '@/lib/planning';
+import type { OperationsTab, ResponseFilter } from '@/lib/event-links';
 import { HouseholdResponse } from './household-response';
+import { EventNav } from './event-nav';
 export function EventOperations({
   eventId,
   title,
   initial,
   emailConfigured,
+  initialTab = 'responses',
+  initialFilter = 'all',
 }: {
   eventId: string;
   title: string;
   initial: OperationsState;
   emailConfigured: boolean;
+  initialTab?: OperationsTab;
+  initialFilter?: ResponseFilter;
 }) {
   const [data, setData] = useState(initial),
-    [tab, setTab] = useState<'responses' | 'seating' | 'communication'>(
-      'responses',
-    ),
+    [tab, setTab] = useState<OperationsTab>(initialTab),
     [busy, setBusy] = useState(false),
     [status, setStatus] = useState(''),
     [search, setSearch] = useState(''),
-    [filter, setFilter] = useState('all'),
+    [filter, setFilter] = useState<string>(initialFilter),
     [editing, setEditing] = useState('');
   const [selected, setSelected] = useState<string[]>([]),
     [kind, setKind] = useState<'invitation' | 'reminder'>('invitation'),
@@ -115,9 +118,7 @@ export function EventOperations({
   }
   return (
     <>
-      <Link className="back-link" href={`/events/${eventId}`}>
-        ← Event workspace
-      </Link>
+      <EventNav eventId={eventId} title={title} />
       <div className="page-heading">
         <div>
           <span className="eyebrow">{title}</span>

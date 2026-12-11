@@ -13,7 +13,7 @@ export default async function DashboardPage() {
   )
     redirect(`/work/${data.events[0].id}`);
   return (
-    <Shell email={user.email ?? ''}>
+    <Shell email={user.email ?? ''} admin={data.organizations.length > 0}>
       <DashboardView data={data} />
     </Shell>
   );

@@ -27,6 +27,9 @@ export const config = {
     '/events/:path*',
     '/scan/:path*',
     '/api/command',
+    '/api/people',
+    '/team/:path*',
+    '/join/:path*',
     '/auth/:path*',
   ],
 };

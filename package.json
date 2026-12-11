@@ -22,6 +22,7 @@
     "test:staff": "node --env-file=.env.local --import tsx scripts/test-staff.ts",
     "test:planning": "node --env-file=.env.local --import tsx scripts/test-planning.ts",
     "test:operations": "node --env-file=.env.local --import tsx scripts/test-operations.ts",
+    "test:people": "node --env-file=.env.local --import tsx scripts/test-people.ts",
     "test:commerce": "node --env-file=.env.local --import tsx scripts/test-commerce.ts"
   },
   "dependencies": {

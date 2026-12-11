@@ -28,7 +28,7 @@ export default async function OperationsPage({
   });
   if (r.error) throw Error('Event operations are unavailable.');
   return (
-    <Shell email={user.email || ''}>
+    <Shell email={user.email || ''} admin>
       <EventOperations
         key={`${tab}:${filter}`}
         initialTab={tab}

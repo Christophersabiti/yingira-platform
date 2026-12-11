@@ -34,7 +34,7 @@ export default async function EventPage({
       .map((id) => [id, shareLinks[id]]),
   );
   return (
-    <Shell email={user.email ?? ''}>
+    <Shell email={user.email ?? ''} admin>
       <EventView
         event={{
           ...event,

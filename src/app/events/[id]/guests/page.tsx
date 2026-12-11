@@ -27,7 +27,7 @@ export default async function GuestsPage({
   const data = r.data as PlanningData;
   data.guests = data.guests.map((g) => ({ ...g, tokenCiphertext: null }));
   return (
-    <Shell email={user.email || ''}>
+    <Shell email={user.email || ''} admin>
       <GuestManager
         key={access}
         initialAccess={access}

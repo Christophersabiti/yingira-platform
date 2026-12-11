@@ -1,12 +1,22 @@
 import Link from 'next/link';
-import { ArrowUpRight, CalendarDays, ScanLine, Sparkles } from 'lucide-react';
+import {
+  ArrowUpRight,
+  CalendarDays,
+  ScanLine,
+  Sparkles,
+  UsersRound,
+} from 'lucide-react';
 import { signOut } from '@/app/auth/actions';
 export function Shell({
   children,
   email,
+  admin = false,
+  active = 'events',
 }: {
   children: React.ReactNode;
   email: string;
+  admin?: boolean;
+  active?: 'events' | 'team';
 }) {
   return (
     <div className="workspace">
@@ -16,9 +26,20 @@ export function Shell({
           <span className="brand-dot">.</span>
         </Link>
         <div className="sidebar-label">YOUR WORKSPACE</div>
-        <Link className="nav-link active" href="/dashboard">
+        <Link
+          className={`nav-link ${active === 'events' ? 'active' : ''}`}
+          href="/dashboard"
+        >
           <CalendarDays size={19} /> Events <ArrowUpRight size={15} />
         </Link>
+        {admin && (
+          <Link
+            className={`nav-link ${active === 'team' ? 'active' : ''}`}
+            href="/team"
+          >
+            <UsersRound size={19} /> Team <ArrowUpRight size={15} />
+          </Link>
+        )}
         <div className="sidebar-note">
           <ScanLine size={24} />
           <h3>

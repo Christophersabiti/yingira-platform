@@ -19,7 +19,7 @@ export default async function PlanPage({
   if (r.error?.code === '42501') notFound();
   if (r.error) throw Error('Planning workspace unavailable.');
   return (
-    <Shell email={user.email || ''}>
+    <Shell email={user.email || ''} admin>
       <EventPlanner initial={commerceLinks(r.data)} />
     </Shell>
   );

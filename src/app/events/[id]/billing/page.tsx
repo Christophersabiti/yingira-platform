@@ -24,7 +24,7 @@ export default async function BillingPage({
   if (billing.error || planning.error)
     throw Error('Billing workspace unavailable.');
   return (
-    <Shell email={user.email || ''}>
+    <Shell email={user.email || ''} admin>
       <EventBilling
         initial={billingState(billing.data)}
         event={commerceLinks(planning.data)}

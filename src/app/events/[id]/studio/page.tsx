@@ -42,7 +42,7 @@ export default async function StudioPage({
   ]);
   data.guests = data.guests.map((g) => ({ ...g, tokenCiphertext: null }));
   return (
-    <Shell email={user.email || ''}>
+    <Shell email={user.email || ''} admin>
       <InvitationStudio
         eventId={id}
         event={{

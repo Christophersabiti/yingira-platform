@@ -17,7 +17,7 @@ export default async function InsightsPage({
   if (!event.isAdmin) redirect(`/work/${id}`);
   const insights = await eventInsights(db, event);
   return (
-    <Shell email={user.email || ''}>
+    <Shell email={user.email || ''} admin>
       <InsightsDashboard
         event={{
           id: event.id,

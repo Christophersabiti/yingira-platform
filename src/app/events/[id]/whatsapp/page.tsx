@@ -21,7 +21,7 @@ export default async function WhatsAppPage({
   if (r.error) throw Error('WhatsApp workspace unavailable.');
   const event = await query<EventDetail>('event', { eventId: id });
   return (
-    <Shell email={user.email || ''}>
+    <Shell email={user.email || ''} admin>
       <EventWhatsApp
         initial={whatsappState(r.data)}
         eventId={id}

@@ -346,6 +346,7 @@ export function InsightsDashboard({
             <>
               <h3 className="chart-sub">
                 People per table
+                <small> · green active, red revoked</small>
                 {s.seating.managed && (
                   <small> · tick marks each managed table’s seats</small>
                 )}
@@ -356,14 +357,16 @@ export function InsightsDashboard({
                 columns={s.seating.tables.map((t) => ({
                   name: t.name,
                   value: t.people,
+                  revoked: t.revoked,
                   capacity: t.capacity,
                 }))}
               />
               <DataTable
-                head={['Table', 'People', 'Seats']}
+                head={['Table', 'Active', 'Revoked', 'Seats']}
                 rows={s.seating.tables.map((t) => [
                   t.name,
                   t.people,
+                  t.revoked,
                   t.capacity ?? '—',
                 ])}
               />
@@ -396,7 +399,7 @@ export function InsightsDashboard({
           />
           {s.revoked > 0 && (
             <p className="insight-note">
-              {fmt(s.revoked)} revoked invitations are left out of every chart.{' '}
+              {fmt(s.revoked)} revoked invitations are left out of every chart except people per table, where they show in red.{' '}
               <Link className="text-button" href={to.guestList('revoked')}>
                 See revoked
               </Link>

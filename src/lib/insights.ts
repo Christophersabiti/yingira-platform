@@ -21,7 +21,10 @@ export type DeliveryBucket = 'reached' | 'sent' | 'pending' | 'failed';
 export type Delivery = Record<DeliveryBucket, number> & { total: number };
 export type TableFill = {
   name: string;
+  /** People on active invitations at this table. */
   people: number;
+  /** People on revoked invitations still assigned to this table. */
+  revoked: number;
   capacity: number | null;
 };
 export type GateActivity = {
@@ -206,37 +209,53 @@ export function computeInsights(
 
   // Seating: a guest is seated with a managed table or a free-text table label.
   const managed = (operations?.tables.length ?? 0) > 0;
-  const seatingGuests = (opsGuests ?? active).map((g) =>
+  const seatOf = (
+    g:
+      | OperationsState['guests'][number]
+      | EventDetail['guests'][number],
+  ) =>
     'tableId' in g
       ? {
           id: g.id,
           capacity: g.capacity,
+          revoked: g.revoked,
           tableId: g.tableId,
           label: g.tableLabel,
         }
-      : { id: g.id, capacity: g.capacity, tableId: null, label: g.table_label },
-  );
+      : {
+          id: g.id,
+          capacity: g.capacity,
+          revoked: g.revoked,
+          tableId: null,
+          label: g.table_label,
+        };
+  const allSeats = (operations?.guests ?? event.guests).map(seatOf);
+  const seatingGuests = allSeats.filter((g) => !g.revoked);
   const seated = seatingGuests.filter((g) => g.tableId || g.label.trim());
   const tables: TableFill[] = [];
+  const sum = (list: typeof allSeats) => list.reduce((n, g) => n + g.capacity, 0);
   if (managed && operations) {
-    for (const t of operations.tables)
+    for (const t of operations.tables) {
+      const here = allSeats.filter((g) => g.tableId === t.id);
       tables.push({
         name: t.name,
         capacity: t.capacity,
-        people: seatingGuests
-          .filter((g) => g.tableId === t.id)
-          .reduce((n, g) => n + g.capacity, 0),
+        people: sum(here.filter((g) => !g.revoked)),
+        revoked: sum(here.filter((g) => g.revoked)),
       });
+    }
   }
-  const byLabel = new Map<string, number>();
-  for (const g of seatingGuests)
-    if (!g.tableId && g.label.trim())
-      byLabel.set(
-        g.label.trim(),
-        (byLabel.get(g.label.trim()) || 0) + g.capacity,
-      );
-  for (const [name, people] of byLabel)
-    tables.push({ name, people, capacity: null });
+  const byLabel = new Map<string, { people: number; revoked: number }>();
+  for (const g of allSeats) {
+    const label = g.label.trim();
+    if (g.tableId || !label) continue;
+    const row = byLabel.get(label) ?? { people: 0, revoked: 0 };
+    if (g.revoked) row.revoked += g.capacity;
+    else row.people += g.capacity;
+    byLabel.set(label, row);
+  }
+  for (const [name, row] of byLabel)
+    tables.push({ name, ...row, capacity: null });
   tables.sort((a, b) => tableOrder(a.name, b.name));
 
   const email = raw

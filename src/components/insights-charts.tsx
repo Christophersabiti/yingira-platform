@@ -319,12 +319,30 @@ export function BarList({ rows, label }: { rows: BarRow[]; label: string }) {
 }
 
 /** Vertical columns with an optional capacity tick per column. */
+/** Rounded-top column path from `from` up to `to` (SVG y values, to < from). */
+function columnPath(x0: number, w: number, from: number, to: number, round: boolean) {
+  const h = from - to;
+  if (h <= 0) return '';
+  if (!round) return `M${x0},${from}V${to}H${x0 + w}V${from}Z`;
+  const r = Math.min(4, w / 2, h);
+  return `M${x0},${from}V${to + r}Q${x0},${to} ${x0 + r},${to}H${x0 + w - r}Q${x0 + w},${to} ${x0 + w},${to + r}V${from}Z`;
+}
+
+/**
+ * Columns per table: active people in green, with revoked people stacked
+ * on top in red so each table's real and released places read at a glance.
+ */
 export function ColumnChart({
   columns,
   label,
   href,
 }: {
-  columns: { name: string; value: number; capacity: number | null }[];
+  columns: {
+    name: string;
+    value: number;
+    revoked?: number;
+    capacity: number | null;
+  }[];
   label: string;
   href?: string;
 }) {
@@ -336,98 +354,140 @@ export function ColumnChart({
     T = 12,
     B = 36;
   const ticks = niceTicks(
-    Math.max(1, ...columns.map((c) => Math.max(c.value, c.capacity ?? 0))),
+    Math.max(
+      1,
+      ...columns.map((c) =>
+        Math.max(c.value + (c.revoked ?? 0), c.capacity ?? 0),
+      ),
+    ),
   );
   const top = ticks[ticks.length - 1];
   const band = (W - L - R) / Math.max(columns.length, 1);
   const bar = Math.min(24, Math.max(4, band - 2));
   const y = (v: number) => T + (1 - v / top) * (H - T - B);
   const labelEvery = Math.max(1, Math.ceil((columns.length * 34) / (W - L)));
+  const revokedTotal = columns.reduce((n, c) => n + (c.revoked ?? 0), 0);
+  const anyOver = columns.some(
+    (c) => c.capacity !== null && c.value > c.capacity,
+  );
   return (
-    <div className="chart-block chart-scroll" onMouseLeave={() => setTip(null)}>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        style={{ minWidth: Math.min(1200, columns.length * 8 + 56) }}
-        role="img"
-        aria-label={label}
-      >
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="grid" />
-            <text x={L - 8} y={y(t) + 4} textAnchor="end" className="tick">
-              {fmt(t)}
-            </text>
-          </g>
-        ))}
-        {columns.map((c, i) => {
-          const cx = L + band * i + band / 2;
-          const h = y(0) - y(c.value);
-          const r = Math.min(4, bar / 2, h);
-          const x0 = cx - bar / 2;
-          const over = c.capacity !== null && c.value > c.capacity;
-          const d =
-            h > 0
-              ? `M${x0},${y(0)}V${y(c.value) + r}Q${x0},${y(c.value)} ${x0 + r},${y(c.value)}H${x0 + bar - r}Q${x0 + bar},${y(c.value)} ${x0 + bar},${y(c.value) + r}V${y(0)}Z`
-              : '';
-          const mark = (
-            <g
-              key={c.name}
-              onMouseMove={(e) => {
-                const box = (
-                  e.currentTarget.closest('.chart-block') as HTMLElement
-                ).getBoundingClientRect();
-                setTip({
-                  x: e.clientX - box.left,
-                  y: e.clientY - box.top,
-                  text: (
-                    <>
-                      <strong>{c.name}</strong> {fmt(c.value)}
-                      {c.capacity !== null
-                        ? ` of ${fmt(c.capacity)} seats${over ? ' · over capacity' : ''}`
-                        : ' people'}
-                    </>
-                  ),
-                });
-              }}
-            >
-              <rect
-                x={cx - band / 2}
-                y={T}
-                width={band}
-                height={H - T - B}
-                fill="transparent"
-              />
-              <path d={d} fill={over ? series.critical : series.one} />
-              {c.capacity !== null && (
-                <line
-                  x1={x0 - 2}
-                  x2={x0 + bar + 2}
-                  y1={y(c.capacity)}
-                  y2={y(c.capacity)}
-                  className="capacity-tick"
-                />
-              )}
-              {i % labelEvery === 0 && (
-                <text
-                  x={cx}
-                  y={H - B + 14}
-                  textAnchor="middle"
-                  className="tick"
-                >
-                  {c.name.replace(/^table\s*/i, '')}
-                </text>
-              )}
+    <div className="chart-block" onMouseLeave={() => setTip(null)}>
+      <div className="chart-scroll">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          style={{ minWidth: Math.min(1200, columns.length * 8 + 56) }}
+          role="img"
+          aria-label={`${label}: ${columns
+            .map(
+              (c) =>
+                `${c.name} ${fmt(c.value)} active${c.revoked ? `, ${fmt(c.revoked)} revoked` : ''}`,
+            )
+            .join('; ')}`}
+        >
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="grid" />
+              <text x={L - 8} y={y(t) + 4} textAnchor="end" className="tick">
+                {fmt(t)}
+              </text>
             </g>
-          );
-          return href ? (
-            <a key={c.name} href={href}>
-              {mark}
-            </a>
-          ) : (
-            mark
-          );
-        })}
-      </svg>
+          ))}
+          {columns.map((c, i) => {
+            const cx = L + band * i + band / 2;
+            const x0 = cx - bar / 2;
+            const revoked = c.revoked ?? 0;
+            const over = c.capacity !== null && c.value > c.capacity;
+            const active = columnPath(x0, bar, y(0), y(c.value), !revoked);
+            const gap = revoked && c.value ? 1 : 0;
+            const red = columnPath(
+              x0,
+              bar,
+              y(c.value) - gap,
+              y(c.value + revoked),
+              true,
+            );
+            const mark = (
+              <g
+                key={c.name}
+                onMouseMove={(e) => {
+                  const box = (
+                    e.currentTarget.closest('.chart-block') as HTMLElement
+                  ).getBoundingClientRect();
+                  setTip({
+                    x: e.clientX - box.left,
+                    y: e.clientY - box.top,
+                    text: (
+                      <>
+                        <strong>{c.name}</strong> {fmt(c.value)} active
+                        {c.capacity !== null
+                          ? ` of ${fmt(c.capacity)} seats${over ? ' · over capacity' : ''}`
+                          : ' people'}
+                        {revoked > 0 && ` · ${fmt(revoked)} revoked`}
+                      </>
+                    ),
+                  });
+                }}
+              >
+                <rect
+                  x={cx - band / 2}
+                  y={T}
+                  width={band}
+                  height={H - T - B}
+                  fill="transparent"
+                />
+                <path d={active} fill={over ? series.two : series.one} />
+                {red && <path d={red} fill={series.critical} />}
+                {c.capacity !== null && (
+                  <line
+                    x1={x0 - 2}
+                    x2={x0 + bar + 2}
+                    y1={y(c.capacity)}
+                    y2={y(c.capacity)}
+                    className="capacity-tick"
+                  />
+                )}
+                {i % labelEvery === 0 && (
+                  <text
+                    x={cx}
+                    y={H - B + 14}
+                    textAnchor="middle"
+                    className="tick"
+                  >
+                    {c.name.replace(/^table\s*/i, '')}
+                  </text>
+                )}
+              </g>
+            );
+            return href ? (
+              <a key={c.name} href={href}>
+                {mark}
+              </a>
+            ) : (
+              mark
+            );
+          })}
+        </svg>
+      </div>
+      <ul className="legend">
+        <li>
+          <i style={{ background: series.one }} aria-hidden="true" />
+          <span>
+            Active <b>{fmt(columns.reduce((n, c) => n + c.value, 0))}</b>
+          </span>
+        </li>
+        <li>
+          <i style={{ background: series.critical }} aria-hidden="true" />
+          <span>
+            Revoked <b>{fmt(revokedTotal)}</b>
+          </span>
+        </li>
+        {anyOver && (
+          <li>
+            <i style={{ background: series.two }} aria-hidden="true" />
+            <span>Over capacity</span>
+          </li>
+        )}
+      </ul>
       <Tooltip tip={tip} />
     </div>
   );

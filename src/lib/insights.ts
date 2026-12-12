@@ -210,9 +210,7 @@ export function computeInsights(
   // Seating: a guest is seated with a managed table or a free-text table label.
   const managed = (operations?.tables.length ?? 0) > 0;
   const seatOf = (
-    g:
-      | OperationsState['guests'][number]
-      | EventDetail['guests'][number],
+    g: OperationsState['guests'][number] | EventDetail['guests'][number],
   ) =>
     'tableId' in g
       ? {
@@ -233,7 +231,8 @@ export function computeInsights(
   const seatingGuests = allSeats.filter((g) => !g.revoked);
   const seated = seatingGuests.filter((g) => g.tableId || g.label.trim());
   const tables: TableFill[] = [];
-  const sum = (list: typeof allSeats) => list.reduce((n, g) => n + g.capacity, 0);
+  const sum = (list: typeof allSeats) =>
+    list.reduce((n, g) => n + g.capacity, 0);
   if (managed && operations) {
     for (const t of operations.tables) {
       const here = allSeats.filter((g) => g.tableId === t.id);

@@ -320,7 +320,13 @@ export function BarList({ rows, label }: { rows: BarRow[]; label: string }) {
 
 /** Vertical columns with an optional capacity tick per column. */
 /** Rounded-top column path from `from` up to `to` (SVG y values, to < from). */
-function columnPath(x0: number, w: number, from: number, to: number, round: boolean) {
+function columnPath(
+  x0: number,
+  w: number,
+  from: number,
+  to: number,
+  round: boolean,
+) {
   const h = from - to;
   if (h <= 0) return '';
   if (!round) return `M${x0},${from}V${to}H${x0 + w}V${from}Z`;

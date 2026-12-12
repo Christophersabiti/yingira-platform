@@ -80,6 +80,7 @@ describe('computeInsights', () => {
       opsGuest('r', {
         capacity: 4,
         revoked: true,
+        tableLabel: 'Table 2',
         responseRevision: 1,
         members: [yes],
       }),
@@ -113,10 +114,10 @@ describe('computeInsights', () => {
     expect(s.seating.unseated).toBe(1);
     expect(s.seating.unseatedPeople).toBe(3);
     expect(s.seating.seatedIds).toEqual(['a', 'b']);
-    // Natural order, revoked guest's seats not counted at Table 2.
+    // Natural order; the revoked guest's seats are kept apart at Table 2.
     expect(s.seating.tables).toEqual([
-      { name: 'Table 2', people: 2, capacity: null },
-      { name: 'Table 10', people: 1, capacity: null },
+      { name: 'Table 2', people: 2, revoked: 4, capacity: null },
+      { name: 'Table 10', people: 1, revoked: 0, capacity: null },
     ]);
   });
 
@@ -137,6 +138,7 @@ describe('computeInsights', () => {
     expect(s.seating.tables).toContainEqual({
       name: 'Top table',
       people: 3,
+      revoked: 0,
       capacity: 4,
     });
   });
